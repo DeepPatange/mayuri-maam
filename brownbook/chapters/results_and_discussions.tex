@@ -1,0 +1,404 @@
+\chapter{Results and Discussions}
+\label{cha:results}
+
+This chapter reports the experimental results and discusses what they mean: the setup, the training behaviour of the two specialists, the test-set performance, two ablation studies, a comparison with previous work, the Grad-CAM explanations, an error analysis and the limitations of the study.
+
+\section{Experimental Setup}
+\label{sec:exp-setup}
+
+Each specialist is an EfficientNetB0 backbone with the classification head of \Cref{sec:model}, trained on 288 images per drawing type under the two-phase schedule of \Cref{tab:training-schedule} (batch size 16, seed 42, CPU only). The selected checkpoint is the one with the highest validation accuracy over both phases; because validation runs 4 steps of batch size 16, that accuracy is measured on 64 of the 72 validation images and therefore moves in steps of $1/64 \approx 0.016$. Inference uses four-view TTA with a threshold of $0.5$. All results below are measured on the held-out test set (150 images per drawing type, 300 combined), which was never used for training or model selection, with the metrics defined in \Cref{sec:metrics}.
+
+\section{Training Behaviour}
+\label{sec:results-curves}
+
+\Cref{fig:curves-spiral,fig:curves-wave} show the training and validation accuracy and loss of the two specialists. The dotted vertical line marks the change from Phase~1 to Phase~2. \Cref{tab:training-summary} summarises the key events taken from the training logs.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.82\textwidth]{figures/training_curves_spiral.png}
+    \caption{Training curves of the spiral specialist (accuracy left, loss right).}
+    \label{fig:curves-spiral}
+\end{figure}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.82\textwidth]{figures/training_curves_wave.png}
+    \caption{Training curves of the wave specialist (accuracy left, loss right).}
+    \label{fig:curves-wave}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\caption{Summary of the training runs (from the training logs).}
+\label{tab:training-summary}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{>{\raggedright\arraybackslash}p{7.2cm}cc}
+\toprule
+\textbf{Quantity} & \textbf{Spiral} & \textbf{Wave} \\
+\midrule
+Phase 1 epochs run (of 25) & 25 & 25 \\
+Best Phase-1 validation accuracy (epoch) & 0.969 (14) & 0.938 (25) \\
+Phase-1 learning-rate reductions & 1 (epoch 24) & 0 \\
+Phase 2 epochs run before early stopping (of 40) & 11 & 21 \\
+Best Phase-2 validation accuracy (epoch) & 0.984 (1) & 0.953 (2) \\
+Phase-2 learning-rate reductions & 2 & 2 \\
+Total epochs & 36 & 46 \\
+Selected checkpoint & Phase 2, epoch 1 & Phase 2, epoch 2 \\
+Validation accuracy of selected checkpoint & 0.984 & 0.953 \\
+Test accuracy (4-view TTA) & 0.827 & 0.900 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Four observations stand out. \emph{Phase~1 learns quickly}: with the backbone frozen, validation accuracy passes $0.82$ after the first spiral epoch and ends Phase~1 at $0.97$ (spiral) and $0.94$ (wave), so the ImageNet features are immediately useful even though drawings look nothing like natural photographs. \emph{Validation accuracy often exceeds training accuracy}, which is expected because training accuracy is measured on augmented images with dropout active while validation images are clean. \emph{Phase~2 adds a small early gain}, lifting the best validation accuracy to $0.984$ (spiral, first Phase-2 epoch) and $0.953$ (wave, second). \emph{Training accuracy drops sharply at the phase boundary}, falling to about $0.70$--$0.75$ while the loss jumps: unfreezing layers lets their batch-normalisation statistics be re-estimated from small, heavily augmented batches, which disturbs the training-mode features but barely affects validation, which uses the stored statistics. Early stopping and checkpointing protect the final model, and the difference between validation accuracy ($0.95$--$0.98$) and test accuracy ($0.83$--$0.90$) is explained in \Cref{sec:disc-gap}.
+
+\section{Test-Set Performance}
+\label{sec:results-metrics}
+
+\subsection{Confusion Matrices}
+
+\Cref{fig:cms} shows the test-set confusion matrices of the spiral specialist, the wave specialist and the combined pool. Rows are true classes and columns predicted classes.
+
+\begin{figure}[htbp]
+    \centering
+    \begin{subfigure}{0.32\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{figures/cm_spiral.png}
+        \caption{Spiral specialist}
+    \end{subfigure}
+    \begin{subfigure}{0.32\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{figures/cm_wave.png}
+        \caption{Wave specialist}
+    \end{subfigure}
+    \begin{subfigure}{0.32\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{figures/cm_combined.png}
+        \caption{Combined (300 images)}
+    \end{subfigure}
+    \caption{Test-set confusion matrices.}
+    \label{fig:cms}
+\end{figure}
+
+The wave specialist makes 15 errors out of 150 (7 false positives and 8 false negatives); the spiral specialist makes 26 (14 false positives and 12 false negatives). Across both drawing types, 130 of 150 PD drawings are detected and 129 of 150 healthy drawings are correctly cleared.
+
+\subsection{Headline Metrics}
+
+\Cref{tab:headline} reports all metrics on the held-out test set.
+
+\begin{table}[htbp]
+    \centering
+    \caption{Test-set performance of each specialist and of the combined system.}
+    \label{tab:headline}
+    \begin{tabular}{lccc}
+        \toprule
+        \textbf{Metric} & \textbf{Spiral} & \textbf{Wave} & \textbf{Combined} \\
+        \midrule
+        Accuracy              & 0.827 & \textbf{0.900} & 0.863 \\
+        95\% CI of accuracy (Wilson) & [0.758, 0.879] & [0.842, 0.938] & [0.820, 0.898] \\
+        Precision (PPV)       & 0.818 & \textbf{0.905} & 0.861 \\
+        Recall (Sensitivity)  & 0.840 & \textbf{0.893} & 0.867 \\
+        Specificity           & 0.813 & \textbf{0.907} & 0.860 \\
+        NPV                   & 0.836 & \textbf{0.895} & 0.866 \\
+        F1-score              & 0.829 & \textbf{0.899} & 0.864 \\
+        MCC                   & 0.654 & \textbf{0.800} & 0.727 \\
+        ROC-AUC               & 0.891 & \textbf{0.969} & 0.930 \\
+        Positive likelihood ratio & 4.50 & \textbf{9.57} & 6.19 \\
+        Negative likelihood ratio & 0.197 & \textbf{0.118} & 0.155 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+The combined system reaches an accuracy of $86.3\%$, an F1-score of $0.864$ and a ROC-AUC of $0.930$. Sensitivity ($0.867$) and specificity ($0.860$) are well balanced, so the system does not trade one kind of error for the other. The MCC of $0.727$ confirms strong agreement between predictions and labels beyond what the balanced accuracy alone shows. The positive likelihood ratio of $6.19$ means that a \emph{parkinson} prediction increases the odds of PD about six-fold; for the wave specialist the factor is almost ten.
+
+The Wilson intervals in \Cref{tab:headline} treat every test image as independent. As \Cref{sec:drawing-level} shows, the test images are five augmented copies of each of 30 original drawings per type, so these intervals are too narrow; the more realistic cluster-bootstrap interval for the combined accuracy is $79.0$--$92.7\%$.
+
+\subsection{Per-Class Metrics}
+
+\Cref{tab:per-class} reports precision, recall and F1 for both classes. Within each specialist the two classes differ by at most about two percentage points, so neither class is systematically favoured, as expected from balanced training data and a 0.5 threshold.
+
+\begin{table}[htbp]
+    \centering
+    \caption{Per-class precision, recall and F1 on the test set (75 images per class per specialist).}
+    \label{tab:per-class}
+    \begin{tabular}{llccc}
+        \toprule
+        \textbf{Specialist} & \textbf{Class} & \textbf{Precision} & \textbf{Recall} & \textbf{F1} \\
+        \midrule
+        Spiral & healthy   & 0.836 & 0.813 & 0.824 \\
+        Spiral & parkinson & 0.818 & 0.840 & 0.829 \\
+        Wave   & healthy   & 0.895 & 0.907 & 0.901 \\
+        Wave   & parkinson & 0.905 & 0.893 & 0.899 \\
+        Combined & healthy & 0.866 & 0.860 & 0.863 \\
+        Combined & parkinson & 0.861 & 0.867 & 0.864 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\subsection{ROC Curves and Operating Points}
+\label{sec:results-roc}
+
+\Cref{fig:roc} shows the ROC curves. The wave curve (AUC $0.969$) stays close to the top-left corner, while the spiral curve (AUC $0.891$) is noticeably lower.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.56\textwidth]{figures/roc_curves.png}
+    \caption{ROC curves of the spiral specialist, the wave specialist and the combined system.}
+    \label{fig:roc}
+\end{figure}
+
+Because the best threshold depends on the setting, \Cref{tab:operating} lists alternative operating points read from the ROC curves. With the wave specialist, a threshold can be chosen that keeps specificity at $95\%$ while still detecting $86.7\%$ of PD cases, which suits a setting where false alarms are costly. The threshold that maximises Youden's index ($J = \text{sensitivity} + \text{specificity} - 1$) is slightly above 0.5 for both specialists. For the spiral specialist, demanding $95\%$ sensitivity would reduce specificity to only $14.7\%$, which shows that spirals alone are not reliable enough for a high-sensitivity screen.
+
+\begin{table}[htbp]
+\centering
+\caption{Alternative operating points on the test set (4-view TTA).}
+\label{tab:operating}
+\begin{tabular}{lcc}
+\toprule
+\textbf{Operating point} & \textbf{Spiral} & \textbf{Wave} \\
+\midrule
+Default threshold 0.5: sensitivity / specificity & 0.840 / 0.813 & 0.893 / 0.907 \\
+Youden-optimal threshold & 0.643 & 0.541 \\
+\quad sensitivity / specificity at that threshold & 0.787 / 0.933 & 0.893 / 0.947 \\
+Best sensitivity with specificity $\geq 0.95$ & 0.693 & 0.867 \\
+Best specificity with sensitivity $\geq 0.95$ & 0.147 & 0.787 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+These thresholds were read from the test set itself, so they are optimistic and serve only to illustrate the trade-off. In practice a threshold should be chosen on validation data or on a local calibration sample.
+
+\subsection{Confidence Distribution and Calibration}
+\label{sec:results-confidence}
+
+\Cref{tab:confidence} summarises how confident the predictions are, separately for correct and incorrect ones.
+
+\begin{table}[htbp]
+\centering
+\caption{Confidence statistics on the test set.}
+\label{tab:confidence}
+\begin{tabular}{lcc}
+\toprule
+\textbf{Statistic} & \textbf{Spiral} & \textbf{Wave} \\
+\midrule
+Mean confidence, correct predictions & 0.884 & 0.906 \\
+Mean confidence, incorrect predictions & 0.741 & 0.658 \\
+Share of correct predictions with confidence $> 0.9$ & 63.7\% & 71.1\% \\
+Share of errors with confidence $< 0.75$ & 53.8\% & 66.7\% \\
+Predictions with confidence $> 0.9$ (count) & 88 & 97 \\
+Accuracy on predictions with confidence $> 0.9$ & 89.8\% & 99.0\% \\
+Brier score (lower is better) & 0.130 & 0.071 \\
+Expected calibration error (10 bins) & 0.080 & 0.028 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Correct predictions are made with clearly higher confidence than incorrect ones. For the wave specialist, 96 of the 97 predictions made with confidence above 0.9 are correct. This behaviour is useful in practice: low-confidence results can be flagged for a repeat test or specialist review. The wave specialist is also well calibrated (expected calibration error $0.028$), while the spiral specialist is less so ($0.080$), and some of its errors are made with high confidence. Confidence values from the spiral specialist should therefore be interpreted with more caution.
+
+\section{Drawing-Level Evaluation and Effective Sample Size}
+\label{sec:drawing-level}
+
+The test split of each drawing type contains 150 images, but these are five augmented copies (rotations, shifts and flips) of each of 30 original drawings, 15 healthy and 15 PD. Copies of the same drawing are strongly correlated: in 80\% (spiral) and 73\% (wave) of the originals, all five copies received the same prediction. The effective number of independent test samples is therefore closer to 30 per type than to 150. Two additional analyses take this into account (\Cref{tab:drawing-level}):
+
+\begin{itemize}
+    \item a \textbf{cluster bootstrap} of the image-level accuracy, which resamples original drawings (with all their copies) rather than individual images, 5{,}000 times; and
+    \item a \textbf{drawing-level evaluation}, in which the probabilities of the five copies of each original are averaged into one prediction per drawing.
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\caption{Image-level vs.\ drawing-level results and confidence intervals that account for repeated copies.}
+\label{tab:drawing-level}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{>{\raggedright\arraybackslash}p{6.4cm}ccc}
+\toprule
+\textbf{Quantity} & \textbf{Spiral} & \textbf{Wave} & \textbf{Combined} \\
+\midrule
+Test images / original drawings & 150 / 30 & 150 / 30 & 300 / 60 \\
+Image-level accuracy & 0.827 & 0.900 & 0.863 \\
+\quad 95\% CI, Wilson (assumes independent images) & [0.758, 0.879] & [0.842, 0.938] & [0.820, 0.898] \\
+\quad 95\% CI, cluster bootstrap (by drawing) & [0.700, 0.933] & [0.833, 0.960] & [0.790, 0.927] \\
+Drawing-level accuracy (mean of 5 copies) & 0.833 & 0.867 & 0.850 \\
+\quad 95\% CI, Wilson on drawings & [0.664, 0.927] & [0.703, 0.947] & [0.739, 0.919] \\
+Drawing-level TN / FP / FN / TP & 13 / 2 / 3 / 12 & 14 / 1 / 3 / 12 & 27 / 3 / 6 / 24 \\
+Drawing-level ROC-AUC & 0.902 & 0.987 & 0.943 \\
+Originals with all 5 copies predicted alike & 80\% & 73\% & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The point estimates hardly change at the drawing level (85.0\% accuracy and 0.943 AUC combined), and the wave specialist remains clearly better in AUC. However, the realistic uncertainty is considerably larger than the image-level Wilson intervals suggest: the combined accuracy is best described as about 86\% with a 95\% interval of roughly 79--93\%. This is still clearly above the simple-CNN baseline, but it means that differences of a few percentage points between methods on this dataset should not be over-interpreted.
+
+\section{Ablation Studies}
+\label{sec:ablation}
+
+\subsection{Specialists vs.\ a Joint Model}
+
+Before the specialist design was adopted, a single \emph{joint} EfficientNetB0 model was trained on spirals and waves together, using the same head and a similar two-phase schedule (with the last 40 backbone layers unfrozen) and horizontal-flip TTA. It was evaluated on the same 300 test images. \Cref{tab:ablation-joint} compares the two designs.
+
+\begin{table}[htbp]
+\centering
+\caption{Ablation: joint model vs.\ per-type specialists on the same 300-image test set.}
+\label{tab:ablation-joint}
+\begin{tabular}{lccc}
+\toprule
+\textbf{Metric} & \textbf{Joint model} & \textbf{Specialists} & \textbf{$\Delta$} \\
+\midrule
+Accuracy     & 0.807 & \textbf{0.863} & $+0.056$ \\
+Precision    & 0.774 & \textbf{0.861} & $+0.087$ \\
+Recall       & 0.867 & 0.867 & $\pm 0.000$ \\
+Specificity  & 0.747 & \textbf{0.860} & $+0.113$ \\
+F1-score     & 0.818 & \textbf{0.864} & $+0.046$ \\
+MCC          & 0.618 & \textbf{0.727} & $+0.109$ \\
+ROC-AUC      & 0.915 & \textbf{0.930} & $+0.015$ \\
+False positives & 38 & \textbf{21} & $-17$ \\
+False negatives & 20 & 20 & $0$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The specialists detect exactly the same number of PD cases (130 of 150) as the joint model, but they wrongly flag 17 fewer healthy drawings (21 instead of 38). Specialisation therefore improves the system mainly by reducing false alarms, raising specificity by 11.3 percentage points and accuracy by 5.6 points. A plausible explanation is that the joint model has to learn a single notion of ``irregularity'' across two very different shapes, and natural variation in healthy spirals or waves is then easily mistaken for Parkinsonian distortion. Each specialist only has to learn what is normal for its own task. Because this comparison also differs in the number of unfrozen layers and in the TTA views, the whole gain cannot be attributed to specialisation alone; the TTA ablation below shows that TTA accounts for roughly 2.3 points.
+
+\subsection{Four-View TTA vs.\ a Single View}
+
+To measure the effect of TTA, both specialists were evaluated on the test set with a single forward pass on the original image and with the four-view average (\Cref{tab:ablation-tta}).
+
+\begin{table}[htbp]
+\centering
+\caption{Ablation: single view vs.\ four-view TTA (same trained models).}
+\label{tab:ablation-tta}
+\begin{tabular}{llcccc}
+\toprule
+\textbf{Model} & \textbf{Inference} & \textbf{Accuracy} & \textbf{Sensitivity} & \textbf{Specificity} & \textbf{ROC-AUC} \\
+\midrule
+Spiral & single view & 0.813 & 0.787 & 0.840 & 0.891 \\
+Spiral & 4-view TTA  & \textbf{0.827} & \textbf{0.840} & 0.813 & 0.891 \\
+\midrule
+Wave & single view & 0.867 & 0.893 & 0.840 & 0.960 \\
+Wave & 4-view TTA  & \textbf{0.900} & 0.893 & \textbf{0.907} & \textbf{0.969} \\
+\midrule
+Combined & single view & 0.840 & 0.840 & 0.840 & 0.926 \\
+Combined & 4-view TTA  & \textbf{0.863} & \textbf{0.867} & \textbf{0.860} & \textbf{0.930} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+TTA improves combined accuracy by 2.3 percentage points (from 84.0\% to 86.3\%), the combined AUC from 0.926 to 0.930 and the combined Brier score from 0.108 to 0.100. The individual flipped views gave accuracies between 0.773 and 0.833 for the spiral specialist and between 0.867 and 0.880 for the wave specialist, For the wave specialist the averaged prediction is better than every individual view; for the spiral specialist it is better than three of the four views and slightly below the best one (the horizontal flip, 0.833), which could not have been known in advance. The average standard deviation of the four view probabilities per image was 0.08 (spiral) and 0.07 (wave), which confirms that the network's output does depend on orientation and that averaging removes part of this noise. The cost is four forward passes instead of one, about 0.17 seconds extra per request on a CPU (\Cref{tab:perf}).
+
+\section{Comparison with Previous Work}
+\label{sec:results-comparison}
+
+\subsection{Comparison with the Simple-CNN Baseline}
+
+\Cref{tab:cmp} compares the proposed system with the simple-CNN baseline of~\citet{pradnya2021parkinson}, the closest publicly available baseline for this dataset family.
+
+\begin{table}[htbp]
+    \centering
+    \caption{Comparison with the simple-CNN baseline. $^{\dagger}$Cluster-bootstrap interval that accounts for the five copies of each test drawing (\Cref{sec:drawing-level}).}
+    \label{tab:cmp}
+    \begin{tabular}{lccc}
+        \toprule
+        \textbf{Metric} & \textbf{Baseline CNN} & \textbf{This work} & \textbf{$\Delta$} \\
+        \midrule
+        Accuracy   & 0.774 & \textbf{0.863} & $+0.089$ \\
+        Precision  & 0.722 & \textbf{0.861} & $+0.139$ \\
+        Recall     & 0.867 & 0.867 & $\pm 0.000$ \\
+        F1-score   & 0.788 & \textbf{0.864} & $+0.076$ \\
+        ROC-AUC    & --    & 0.930 & n/a \\
+        \midrule
+        Test-set size & 31 & 300 & $\times 9.7$ \\
+        95\% CI of accuracy & [0.60, 0.89] & [0.79, 0.93]$^{\dagger}$ & narrower \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+The proposed system improves accuracy by about 9 percentage points and F1-score by about 7.6 points while keeping the same recall. Equally important, it is evaluated on almost ten times as many test images. Even with the more conservative cluster-bootstrap interval ($0.79$--$0.93$), which accounts for the repeated copies of each drawing, the uncertainty is about half that of the baseline. The two test sets are not identical, so the comparison should be read as indicative rather than as a strict head-to-head test.
+
+\subsection{Comparison with Published Methods}
+
+\Cref{tab:lit-compare} places the system alongside accuracies reported in the literature for drawing-based PD detection, as compiled in the companion research paper.
+
+\begin{table}[htbp]
+\centering
+\caption{Accuracy reported by published drawing-based methods. Results come from different datasets, splits and test-set sizes and are not directly comparable.}
+\label{tab:lit-compare}
+\begin{tabular}{l>{\raggedright\arraybackslash}p{6.4cm}c}
+\toprule
+\textbf{Reference} & \textbf{Approach} & \textbf{Accuracy (\%)} \\
+\midrule
+\citet{pereira2016computer} & Hand-crafted features / HOG-style descriptor + SVM & 79.17 \\
+\citet{khatamino2018deep} & CNN & 80.19 \\
+\citet{naseer2020refining} & Fine-tuned ImageNet CNNs & 85.00 \\
+\citet{chakraborty2020spiral} & CNN ensemble with voting & 86.67 \\
+\citet{kamble2021digitized} & Transfer learning on spirals & 88.89 \\
+\citet{pradnya2021parkinson} & 2-block CNN from scratch & 77.40 \\
+\textbf{This work} & \textbf{2 $\times$ EfficientNetB0 specialists + TTA} & \textbf{86.30} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The proposed system is in the same range as the best published methods while using a very compact backbone (about 4.4\,M parameters per specialist, compared with about 138\,M for VGG16), which matters when inference must run on a clinic laptop or a phone without a GPU. Unlike most published methods, it reports results separately for each drawing type, on a comparatively large test set, with confidence intervals, and it is delivered as a working application with explanations.
+
+\section{Grad-CAM Explanations}
+\label{sec:disc-gradcam}
+
+The Grad-CAM heat maps produced by the deployed system (\Cref{fig:ui-results}) concentrate on the drawn strokes rather than on the blank paper, which is the basic sanity check that the model is not using background artefacts. In the examples inspected, the warm regions for PD spirals lay mainly along the outer loops, and for PD waves along the peaks and turning points, where shape irregularities are most visible. These observations are qualitative and based on a small number of examples; Grad-CAM at the $7\times7$ resolution of the last convolutional layer is coarse, and it indicates \emph{where} the model looked, not \emph{why} the drawing is abnormal.
+
+\section{Discussion}
+\label{sec:discussion}
+
+\subsection{Why the Wave Specialist Performs Better}
+\label{sec:disc-interp}
+
+The wave specialist leads on every metric: $7.3$ points of accuracy, $0.078$ of AUC, half as many false positives and clearly better calibration. Three factors plausibly contribute. Tremor is \emph{more salient} in a wave, where it rides as a high-frequency oscillation on a smooth, slowly varying curve that small convolution filters respond to strongly. A wave also has a \emph{consistent reference direction}: its horizontal axis means the same feature always appears in the same orientation, whereas a spiral is rotationally symmetric, so local stroke direction changes continuously and orientation-dependent features carry less information. Finally, the irregular coil spacing of a PD spiral \emph{overlaps with ordinary variation} in healthy spirals, which makes the spiral task intrinsically harder and shows up directly in its higher false-positive count.
+
+Where only one drawing can be collected, the wave task is therefore the more reliable choice with the current models. Where both are available, combining the two specialists' outputs for the same person should improve discrimination further, but that needs subject-level pairing information this dataset does not provide.
+
+\subsection{Validation--Test Gap}
+\label{sec:disc-gap}
+
+The selected checkpoints reach validation accuracies of $0.984$ (spiral) and $0.953$ (wave) but test accuracies of $0.827$ and $0.900$. The file names explain the gap: per drawing type the training split holds 72 original drawings with four augmented copies each, and the validation split holds 48 originals \emph{all of which also appear in training} as other copies. Validation accuracy therefore largely measures recognition of already-seen drawings in a slightly transformed form, and is optimistic. The 30 test originals appear in neither split, so the test figures are the realistic estimate for new drawings --- which is why every headline result in this report is a test-set result. Model selection by validation accuracy is also noisy here: with 64 validation images a single image moves it by $1.6$ points. Splitting by original drawing, and by person where identifiers exist, \emph{before} augmentation would remove the leakage; the file names do not identify people unambiguously, so subject-level separation could not be verified and remains open for this dataset.
+
+\subsection{Error Analysis}
+\label{sec:error-analysis}
+
+\Cref{fig:misclassified} shows the most confident errors of each kind. Several patterns are visible:
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.84\textwidth]{figures/misclassified_examples.png}
+    \caption{The most confident misclassifications of each type on the test set, with the model's confidence in its (wrong) prediction.}
+    \label{fig:misclassified}
+\end{figure}
+
+\begin{itemize}
+    \item \textbf{Spiral false positives (14).} The most confident false positives are healthy spirals drawn with a thin, faint line that has small angular kinks, giving a slightly polygonal outline. The model appears to associate a thin, wavering stroke with PD. Most of the remaining false positives are borderline, with 9 of the 14 made at a confidence below 0.65.
+    \item \textbf{Spiral false negatives (12).} Five of these errors, all with confidence 0.98--0.99, are rotated copies of what appears to be the same original drawing: a smooth spiral with a thick, dark line and even spacing. Because every original appears five times in the test set, one hard drawing produces up to five correlated errors. The dark, smooth stroke of this drawing resembles the healthy class more than typical PD spirals.
+    \item \textbf{Wave false positives (7).} These are healthy waves with tall, narrow peaks and some unsteadiness at the start or end of the trace. Only three have a confidence above 0.6.
+    \item \textbf{Wave false negatives (8).} These are PD waves whose peaks remain fairly regular in height and spacing, so the visual cues of impairment are weak. All but one have a confidence below 0.8.
+\end{itemize}
+
+Two practical lessons follow. First, stroke appearance (thickness and darkness of the line, which depend on the pen and on the scan) influences the spiral specialist and is a possible confounder, so future data collection should standardise or vary the pen deliberately. Second, most wave errors and many spiral errors are made with low confidence, so an explicit ``uncertain'' zone around the threshold, with a repeat test, would reduce their practical impact.
+
+\subsection{Implications}
+\label{sec:disc-implications}
+
+For system designers the results suggest four rules: use per-task specialists whenever the task is known at inference; prefer a compact pre-trained backbone to a shallow network trained from scratch; use test-time augmentation, which is cheap and consistently helpful; and evaluate on test sets large enough for the interval to be narrow.
+
+For clinical use, a sensitivity near $87\%$ and specificity near $86\%$ make the system useful as a \emph{screening assistant} that directs people towards specialist assessment where neurologists are scarce. It is \emph{not} accurate enough to replace clinical judgement --- about one PD drawing in eight is missed --- but the confidence value and heat map make each output interpretable, and low-confidence outputs can be flagged for a repeat test.
+
+\subsection{Limitations of the Study}
+\label{sec:disc-limits}
+
+All images come from a \textbf{single source} and capture protocol, so performance under other cameras, pens, paper and lighting is unmeasured. \textbf{Validation leakage} inflates validation accuracy, and the test set holds only 30 original drawings per type (five copies each), so its effective sample size is far below 150; subject-level separation could not be verified from the file names. The system produces a \textbf{binary output} only, with no severity or stage estimate, and uses \textbf{static images} alone, ignoring the pen pressure, speed and in-air movement that carry strong diagnostic signal. The \textbf{drawing type is supplied by the user}, so a mislabelled wave is sent to the spiral specialist. The spiral specialist's confidences are \textbf{not well calibrated} and no post-hoc calibration was applied. Finally, the system has had \textbf{no clinical validation}: it has not been tested prospectively against a neurologist's diagnosis and cannot distinguish PD from other causes of tremor.
+
+\section{Summary of Findings}
+\label{sec:results-summary}
+
+\begin{itemize}
+    \item The combined system reaches $86.3\%$ accuracy (cluster-bootstrap 95\% CI $79.0$--$92.7\%$), $0.864$ F1-score, $0.727$ MCC and $0.930$ ROC-AUC on 300 test images of 60 unseen original drawings, with balanced sensitivity ($0.867$) and specificity ($0.860$). At the level of original drawings, accuracy is $85.0\%$ and AUC $0.943$.
+    \item The wave specialist ($90.0\%$ accuracy, AUC $0.969$) clearly outperforms the spiral specialist ($82.7\%$, AUC $0.891$) and is also better calibrated.
+    \item Per-type specialists reduce false positives from 38 to 21 compared with a joint model, raising accuracy from $80.7\%$ to $86.3\%$ at identical sensitivity.
+    \item Four-view TTA adds 2.3 points of accuracy at a cost of about 0.17 seconds per request.
+    \item The system improves on the simple-CNN baseline by about 9 points of accuracy on a test set almost ten times larger, and it is competitive with published methods while using a much smaller network.
+\end{itemize}

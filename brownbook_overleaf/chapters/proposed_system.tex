@@ -1,0 +1,478 @@
+\chapter{Proposed System}
+\label{cha:proposed}
+
+This chapter describes the proposed Parkinson's disease screening system: its feasibility, architecture and requirements, the design diagrams, the dataset, the specialist model, and the training, inference and evaluation procedures.
+
+\section{Feasibility Study}
+\label{sec:feasibility}
+
+\textbf{Technically}, the system is built entirely from mature open-source components: TensorFlow/Keras for the model, scikit-learn for metrics, OpenCV and Pillow for image processing, Flask with gunicorn for the service and React with Vite for the interface. ImageNet-pre-trained EfficientNetB0 weights ship with Keras. Each specialist has about $4.4$ million parameters, trains in a few minutes on a laptop CPU, and answers a request in under a second, so no special hardware is required.
+
+\textbf{Economically}, the dataset is public, all software is free and development used existing hardware. The only running cost is hosting, which a low-cost virtual machine or an institutional server can absorb. For the patient the test costs nothing beyond pen, paper and a phone camera.
+
+\textbf{Operationally}, the interface needs no technical knowledge: the user picks the drawing type, uploads a photograph and receives a class, a confidence value and a heat map. A community health worker can be trained to use it in minutes, and the spiral and wave tasks are already familiar to neurologists, so the tool fits existing screening practice as a triage aid.
+
+\section{System Architecture}
+\label{sec:architecture}
+
+\Cref{fig:sys-arch} shows the three-tier architecture. The \emph{presentation tier} is a React single-page application in the browser. The \emph{application tier} is a Flask REST API served by gunicorn that validates and preprocesses the input, routes it to the matching specialist, runs four-view test-time augmentation and produces the Grad-CAM heat map. The \emph{model and data tier} holds the two trained specialists, the training history and the generated images. The same Flask process also serves the built front-end, so the whole system runs on one port.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+    font=\small,
+    box/.style={draw, rounded corners=3pt, align=center, text width=3.3cm,
+                minimum height=1.05cm, inner sep=4pt},
+    tier/.style={draw, dashed, rounded corners=6pt, inner sep=8pt},
+    hdr/.style={font=\small\bfseries},
+    arr/.style={-{Stealth[length=2.6mm]}, very thick}]
+
+  \def\rx{4.15}
+  % ---- Presentation tier
+  \node[hdr] (h1) at (0,1.15) {Presentation tier --- React single-page application};
+  \node[box, fill=yellow!18] (p1) at (-\rx,0) {Image upload\\(drag and drop)};
+  \node[box, fill=yellow!18] (p2) at (0,0)    {Drawing-type\\selector};
+  \node[box, fill=yellow!18] (p3) at (\rx,0)  {Result view\\(gauge + heat map)};
+  % ---- Application tier
+  \node[hdr] (h2) at (0,-2.25) {Application tier --- Flask REST API on gunicorn};
+  \node[box, fill=green!14] (a1) at (-\rx,-3.4) {Validation \&\\preprocessing};
+  \node[box, fill=green!14] (a2) at (0,-3.4)    {Routing by\\\texttt{drawing\_type}};
+  \node[box, fill=green!14] (a3) at (\rx,-3.4)  {4-view TTA \&\\Grad-CAM};
+  % ---- Model tier
+  \node[hdr] (h3) at (0,-5.65) {Model and data tier};
+  \node[box, fill=red!12] (m1) at (-\rx,-6.8) {Spiral specialist\\{\scriptsize\texttt{parkinsons\_spiral.h5}}};
+  \node[box, fill=red!12] (m2) at (0,-6.8)    {Wave specialist\\{\scriptsize\texttt{parkinsons\_wave.h5}}};
+  \node[box, fill=red!12] (m3) at (\rx,-6.8)  {Training history,\\uploads, heat maps};
+
+  \begin{scope}[on background layer]
+    \node[tier, fit=(h1)(p1)(p2)(p3)] (T1) {};
+    \node[tier, fit=(h2)(a1)(a2)(a3)] (T2) {};
+    \node[tier, fit=(h3)(m1)(m2)(m3)] (T3) {};
+  \end{scope}
+
+  \draw[arr] (T1.south) -- node[fill=white, inner sep=2pt, font=\footnotesize]
+        {HTTP / JSON} (T2.north);
+  \draw[arr] (T2.south) -- node[fill=white, inner sep=2pt, font=\footnotesize]
+        {load models, read and write files} (T3.north);
+\end{tikzpicture}
+\caption{Three-tier architecture of the proposed system.}
+\label{fig:sys-arch}
+\end{figure}
+
+\section{Requirements}
+\label{sec:requirements}
+
+\subsection{Hardware and Software}
+
+\Cref{tab:reqs} lists the hardware and software needed to train the models and to run the service.
+
+\begin{table}[htbp]
+\centering
+\caption{Hardware and software requirements.}
+\label{tab:reqs}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{>{\raggedright\arraybackslash}p{3.3cm}>{\raggedright\arraybackslash}p{11.2cm}}
+\toprule
+\textbf{Item} & \textbf{Requirement} \\
+\midrule
+\multicolumn{2}{l}{\textit{Hardware}} \\
+Processor & 64-bit multi-core CPU; 4+ cores for training, 2+ cores for deployment \\
+Memory & 8\,GB RAM for training (16\,GB recommended), 4\,GB for deployment \\
+Storage & 5\,GB free for dataset, environment and models; 1\,GB on the server \\
+GPU & Optional; all results in this report were produced on a CPU \\
+Client & Any device with a modern web browser and a camera \\
+\midrule
+\multicolumn{2}{l}{\textit{Software}} \\
+Backend & Python 3.9+, TensorFlow/Keras $\geq$ 2.15, scikit-learn $\geq$ 1.3, NumPy, Pillow $\geq$ 10, OpenCV $\geq$ 4.8 \\
+Web service & Flask 3.1, Flask-CORS 5.0, gunicorn $\geq$ 21.2 \\
+Front-end & Node.js, React 19, React Router 7, Vite, Tailwind CSS 4, Recharts, axios \\
+Reporting & Matplotlib, Seaborn, \LaTeX{} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Functional and Non-Functional Requirements}
+
+\begin{table}[htbp]
+\centering
+\caption{Functional (FR) and non-functional (NFR) requirements.}
+\label{tab:fr-nfr}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{>{\raggedright\arraybackslash}p{1.3cm}>{\raggedright\arraybackslash}p{13.2cm}}
+\toprule
+\textbf{ID} & \textbf{Requirement} \\
+\midrule
+FR1 & The user shall select the drawing type (spiral or wave). \\
+FR2 & The user shall upload an image (PNG, JPG, JPEG, BMP or WEBP) of up to 10\,MB. \\
+FR3 & A client shall be able to submit a canvas drawing as base64-encoded image data. \\
+FR4 & The system shall route the request to the specialist matching the drawing type. \\
+FR5 & The system shall return the predicted class, a confidence value and a Grad-CAM heat map. \\
+FR6 & The system shall display the model's performance statistics. \\
+FR7 & The system shall expose a health-check endpoint reporting which models are loaded. \\
+FR8 & The system shall reject invalid requests with a clear error message. \\
+\midrule
+NFR1 & \textbf{Performance:} a prediction with TTA and Grad-CAM completes within about 3\,s on a CPU. \\
+NFR2 & \textbf{Usability:} the interface is usable without training on desktop and mobile browsers. \\
+NFR3 & \textbf{Reliability:} a failure in Grad-CAM must not prevent the prediction from being returned. \\
+NFR4 & \textbf{Privacy:} uploaded images are deleted after processing and no personal data is stored. \\
+NFR5 & \textbf{Maintainability:} each specialist can be retrained and replaced independently. \\
+NFR6 & \textbf{Transparency:} every prediction is shown with its confidence, a heat map and a disclaimer that the tool is not a diagnosis. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Design Details}
+\label{sec:design}
+
+\subsection{Data Flow Diagrams}
+
+\Cref{fig:dfd0} is the context-level (level-0) data flow diagram and \Cref{fig:dfd1} expands the prediction process into its five sub-processes.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[font=\small,
+    ent/.style={draw, thick, align=center, text width=2.6cm, minimum height=1.2cm,
+                inner sep=3pt, fill=yellow!16},
+    proc/.style={draw, thick, circle, align=center, minimum size=2.9cm, fill=blue!10},
+    arr/.style={-{Stealth[length=2.6mm]}, thick},
+    lbl/.style={font=\scriptsize, align=center, fill=white, inner sep=1.5pt}]
+  \node[proc] (sys) at (0,0) {\textbf{0}\\PD Screening\\System};
+  \node[ent] (user)  at (-5.6,0) {User\\(patient / health\\worker)};
+  \node[ent] (admin) at ( 5.6,0) {Developer /\\administrator};
+  \draw[arr] ([yshift=7mm]user.east) -- node[lbl, above]{drawing image\\+ type} ([yshift=7mm]sys.west);
+  \draw[arr] ([yshift=-7mm]sys.west) -- node[lbl, below]{prediction, confidence,\\heat map} ([yshift=-7mm]user.east);
+  \draw[arr] ([yshift=7mm]admin.west) -- node[lbl, above]{dataset,\\retrain} ([yshift=7mm]sys.east);
+  \draw[arr] ([yshift=-7mm]sys.east) -- node[lbl, below]{metrics,\\logs} ([yshift=-7mm]admin.west);
+\end{tikzpicture}
+\caption{Level-0 (context) data flow diagram.}
+\label{fig:dfd0}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[font=\small,
+    proc/.style={draw, thick, rounded corners=7pt, align=center, text width=2.9cm,
+                 minimum height=1.25cm, inner sep=3pt, fill=blue!10},
+    store/.style={draw, thick, align=center, text width=3.2cm, minimum height=0.75cm,
+                  inner sep=3pt, fill=gray!12},
+    ent/.style={draw, thick, align=center, text width=1.9cm, minimum height=1.0cm,
+                inner sep=3pt, fill=yellow!16},
+    arr/.style={-{Stealth[length=2.6mm]}, thick},
+    lbl/.style={font=\scriptsize, fill=white, inner sep=1.5pt}]
+  \node[ent]   (user) at (-6.0, 0)    {User};
+  \node[proc]  (p1)   at (-2.4, 0)    {\textbf{1.0}\\Validate \&\\store upload};
+  \node[proc]  (p2)   at ( 2.4, 0)    {\textbf{2.0}\\Preprocess\\(resize, normalise)};
+  \node[proc]  (p3)   at ( 2.4,-2.9)  {\textbf{3.0}\\Select specialist,\\run 4-view TTA};
+  \node[proc]  (p4)   at (-2.4,-2.9)  {\textbf{4.0}\\Generate\\Grad-CAM};
+  \node[proc]  (p5)   at (-6.0,-2.9)  {\textbf{5.0}\\Build JSON\\response};
+  \node[store] (d1)   at ( 2.4,-5.2)  {D1: Specialist models};
+  \node[store] (d2)   at (-2.4,-5.2)  {D2: Static images};
+
+  \draw[arr] (user) -- node[lbl, above]{image, type} (p1);
+  \draw[arr] (p1)   -- node[lbl, above]{file} (p2);
+  \draw[arr] (p2)   -- node[lbl, right]{tensor} (p3);
+  \draw[arr] (d1)   -- node[lbl, right]{weights} (p3);
+  \draw[arr] (p3)   -- node[lbl, above]{label, confidence} (p4);
+  \draw[arr] (p4)   -- node[lbl, right]{heat map} (d2);
+  \draw[arr] (p4)   -- node[lbl, above]{URL} (p5);
+  \draw[arr] (p5)   -- node[lbl, right]{result} (user);
+\end{tikzpicture}
+\caption{Level-1 data flow diagram of the prediction process.}
+\label{fig:dfd1}
+\end{figure}
+
+\subsection{Use Cases}
+
+The system has two actors. The \emph{user} --- a patient, health worker or clinician --- selects a drawing type, submits a drawing, and views the prediction, the heat map and the model statistics. The \emph{administrator} retrains the specialists and deploys the application. \Cref{fig:usecase} summarises the use cases.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[font=\small,
+    uc/.style={draw, thick, ellipse, align=center, minimum width=4.3cm,
+               minimum height=0.7cm, inner sep=1pt, fill=blue!8},
+    act/.style={align=center, font=\small}]
+  \node[draw, thick, rounded corners=4pt, minimum width=6.2cm, minimum height=6.9cm] (sysb) at (0,-0.3) {};
+  \node[font=\small\bfseries] at (0,2.85) {PD Screening System};
+  \node[uc] (u1) at (0, 2.15) {Select drawing type};
+  \node[uc] (u2) at (0, 1.30) {Submit drawing};
+  \node[uc] (u3) at (0, 0.45) {View prediction \& confidence};
+  \node[uc] (u4) at (0,-0.40) {View Grad-CAM heat map};
+  \node[uc] (u5) at (0,-1.25) {View model statistics};
+  \node[uc] (u6) at (0,-2.10) {Retrain specialists};
+  \node[uc] (u7) at (0,-2.95) {Deploy application};
+  \def\stick{\tikz{\draw[thick] (0,0) circle (0.2); \draw[thick] (0,-0.2)--(0,-0.75);
+      \draw[thick] (-0.32,-0.4)--(0.32,-0.4); \draw[thick] (0,-0.75)--(-0.27,-1.15);
+      \draw[thick] (0,-0.75)--(0.27,-1.15);}}
+  \node[act] (a1) at (-5.4, 0.9)  {\stick\\User};
+  \node[act] (a2) at ( 5.4,-2.4)  {\stick\\Administrator};
+  \foreach \u in {u1,u2,u3,u4,u5} \draw (a1.east) -- (\u.west);
+  \foreach \u in {u6,u7} \draw (a2.west) -- (\u.east);
+\end{tikzpicture}
+\caption{Use-case diagram.}
+\label{fig:usecase}
+\end{figure}
+
+\subsection{Sequence of a Prediction Request}
+
+\Cref{fig:sequence} traces one prediction request through the system.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[font=\small,
+    head/.style={draw, thick, fill=blue!10, align=center, text width=2.1cm,
+                 minimum height=0.8cm, inner sep=3pt},
+    msg/.style={-{Stealth[length=2.2mm]}, thick},
+    ret/.style={-{Stealth[length=2.2mm]}, thick, dashed},
+    lbl/.style={font=\scriptsize, fill=white, inner sep=1.5pt},
+    self/.style={font=\scriptsize, anchor=west, fill=white, inner sep=1.5pt}]
+  \foreach \x/\n/\t in {0/u/{User}, 3.3/ui/{React UI}, 6.6/api/{Flask API},
+                        9.9/m/{Specialist model}, 13.2/g/{Grad-CAM}} {
+    \node[head] (\n) at (\x,0) {\t};
+    \draw[dotted, thick] (\x,-0.55) -- (\x,-7.2);
+  }
+  \draw[msg] (0,-1.05)  -- node[lbl, above]{select type, upload image} (3.3,-1.05);
+  \draw[msg] (3.3,-1.75) -- node[lbl, above]{\texttt{POST /api/predict}} (6.6,-1.75);
+  \draw[msg] (6.6,-2.35) -- ++(0.75,0) -- ++(0,-0.45) -- (6.65,-2.80);
+  \node[self] at (7.5,-2.58) {validate, preprocess};
+  \draw[msg] (6.6,-3.40) -- node[lbl, above]{four flipped views} (9.9,-3.40);
+  \draw[ret] (9.9,-4.05) -- node[lbl, above]{four probabilities} (6.6,-4.05);
+  \draw[msg] (6.6,-4.65) -- ++(0.75,0) -- ++(0,-0.45) -- (6.65,-5.10);
+  \node[self] at (7.5,-4.88) {average, threshold $0.5$};
+  \draw[msg] (6.6,-5.70) -- node[lbl, above]{image, predicted class} (13.2,-5.70);
+  \draw[ret] (13.2,-6.25) -- node[lbl, above]{heat-map file} (6.6,-6.25);
+  \draw[ret] (6.6,-6.75) -- node[lbl, above]{JSON: label, confidence, URLs} (3.3,-6.75);
+  \draw[ret] (3.3,-7.15) -- node[lbl, above]{result + heat map} (0,-7.15);
+\end{tikzpicture}
+\caption{Sequence diagram of a prediction request.}
+\label{fig:sequence}
+\end{figure}
+
+\section{Dataset}
+\label{sec:dataset}
+
+\subsection{Source and Composition}
+
+The data is the \textit{augmented\_hw\_dataset}, derived from the public \textit{Parkinson's Drawings} dataset curated by Andrade and Folado at the NIATS laboratory of the Federal University of Uberl\^{a}ndia~\citep{andrade2017dataset}. It contains photographs of two drawing tasks --- an Archimedean spiral and a horizontal sinusoidal wave --- produced by healthy controls and by patients with diagnosed PD. The original release of $204$ images was augmented offline (rotations, shifts, flips and small zooms) and partitioned into a fixed train/validation/test split per drawing type and class.
+
+File names retain the identifier of the source drawing (for example \texttt{aug\_0\_V01HE02.png}), so every augmented copy can be traced back. Per drawing type the training split holds 72 original drawings with four copies each, the validation split 48 originals --- all of which also appear in the training split as other copies --- and the test split 30 originals (15 per class) with five copies each. No test original occurs in training or validation. \Cref{sec:drawing-level,sec:disc-gap} analyse what this structure means for evaluation. Both the original dataset and the exact split used here are publicly available (Appendix~\ref{cha:appendix-data}).
+
+\Cref{tab:dataset} gives the counts and \Cref{fig:dataset-dist} shows them graphically. Every split is perfectly balanced between the two classes.
+
+\begin{table}[htbp]
+    \centering
+    \caption{Image counts per drawing type, split and class.}
+    \label{tab:dataset}
+    \begin{tabular}{llrrr}
+        \toprule
+        \textbf{Drawing} & \textbf{Split} & \textbf{Healthy} & \textbf{Parkinson} & \textbf{Total} \\
+        \midrule
+        Spiral & Training   & 144 & 144 & 288 \\
+        Spiral & Validation &  36 &  36 &  72 \\
+        Spiral & Testing    &  75 &  75 & 150 \\
+        Wave   & Training   & 144 & 144 & 288 \\
+        Wave   & Validation &  36 &  36 &  72 \\
+        Wave   & Testing    &  75 &  75 & 150 \\
+        \midrule
+        \multicolumn{2}{r}{\textbf{Total}} & \textbf{510} & \textbf{510} & \textbf{1020} \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.62\textwidth]{figures/dataset_distribution.png}
+    \caption{Dataset distribution across splits, drawing types and classes.}
+    \label{fig:dataset-dist}
+\end{figure}
+
+\subsection{Visual Characteristics of the Classes}
+
+\Cref{fig:samples} shows random test images for each drawing type and class. Healthy spirals have concentric loops with even spacing and a uniform, smooth line close to an ideal Archimedean spiral, whereas PD spirals show irregular gaps between turns, visible wobble and outer turns that sometimes collapse inwards or overlap. Healthy waves have evenly spaced peaks of similar height with smooth crests, whereas PD waves lose amplitude along the trace, develop sharp or pointed peaks instead of rounded ones and space the peaks unevenly; in severe cases the peaks become almost vertical strokes, a pattern related to progressive micrographia. The evidence for PD is therefore carried by different visual patterns in the two tasks, which is the central motivation for the specialist design.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.56\textwidth]{figures/sample_images.png}
+    \caption{Sample test images: healthy and PD spirals (top) and waves (bottom).}
+    \label{fig:samples}
+\end{figure}
+
+\subsection{Preprocessing and Online Augmentation}
+
+Every image is loaded with Pillow, converted to three-channel RGB, resized to $224\times224$ pixels --- the resolution EfficientNetB0 was designed for --- and normalised with \texttt{efficientnet.}\allowbreak\texttt{preprocess\_input}, the convention used during ImageNet pre-training~\citep{tan2019efficientnet}. Canvas drawings arrive as white strokes on black, so they are inverted ($x \mapsto 255-x$) before resizing to match the dark-ink-on-light-paper convention of the dataset.
+
+On top of the offline augmentation, light online augmentation is applied to training images with Keras' \texttt{ImageDataGenerator}: rotation up to $\pm10^{\circ}$, shifts up to $5\%$, zoom up to $10\%$ and random horizontal flips with \emph{nearest} fill. These values are deliberately conservative: rotations beyond about $20^{\circ}$ distort the spiral geometry until healthy spirals look irregular, and strong zoom crops the outer loops where tremor is most visible. Colour jitter is pointless on essentially monochrome drawings. Validation and test images are never augmented.
+
+\section{Model Architecture}
+\label{sec:model}
+
+\subsection{EfficientNetB0 Backbone}
+
+EfficientNetB0~\citep{tan2019efficientnet} is built from \emph{mobile inverted bottleneck} (MBConv) blocks~\citep{sandler2018mobilenetv2}. Each block expands the channel count with a $1\times1$ convolution, applies a cheap depthwise $3\times3$ or $5\times5$ convolution, recalibrates channels with a squeeze-and-excitation module~\citep{hu2018squeeze} and projects back with another $1\times1$ convolution, with a residual connection when shapes match. The network uses Swish activations~\citep{ramachandran2017searching} and batch normalisation~\citep{ioffe2015batch}. The family is generated by \emph{compound scaling}: for a coefficient $\phi$, depth, width and resolution scale as $d=\alpha^{\phi}$, $w=\beta^{\phi}$, $r=\gamma^{\phi}$ subject to $\alpha\beta^{2}\gamma^{2}\approx 2$, with $\alpha=1.2$, $\beta=1.1$, $\gamma=1.15$. EfficientNetB0 is the base network ($\phi=0$); for a $224\times224$ input its final feature map is $7\times7\times1280$.
+
+EfficientNetB0 was chosen over ResNet50 (about 25\,M parameters) and VGG16 (about 138\,M) because only 288 training images are available per specialist, where larger networks overfit badly. Its small size also keeps CPU inference fast and leaves room for future mobile deployment.
+
+\subsection{Classification Head}
+
+The 1000-class ImageNet classifier is removed (\texttt{include\_top=False}) and replaced by a compact binary head (\Cref{fig:arch}, \Cref{tab:head}). Global average pooling collapses the $7\times7\times1280$ feature map to a 1280-dimensional vector with no parameters, acting as a structural regulariser~\citep{lin2013network}. Two batch-normalisation and dropout($0.4$) pairs~\citep{srivastava2014dropout} surround a $256$-unit ReLU layer, and a single sigmoid unit outputs the probability $\hat p$ of the \emph{parkinson} class.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.42\textwidth]{figures/architecture.png}
+    \caption{Architecture of one specialist: EfficientNetB0 backbone and binary head.}
+    \label{fig:arch}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\caption{Layer-wise summary of one specialist.}
+\label{tab:head}
+\begin{tabular}{llr}
+\toprule
+\textbf{Layer} & \textbf{Output shape} & \textbf{Parameters} \\
+\midrule
+EfficientNetB0 backbone (output) & $7 \times 7 \times 1280$ & $4{,}049{,}571$ \\
+GlobalAveragePooling2D & $1280$ & 0 \\
+BatchNormalization $\rightarrow$ Dropout(0.4) & $1280$ & $5{,}120$ \\
+Dense(256, ReLU) & $256$ & $327{,}936$ \\
+BatchNormalization $\rightarrow$ Dropout(0.4) & $256$ & $1{,}024$ \\
+Dense(1, sigmoid) & $1$ & $257$ \\
+\midrule
+\textbf{Total} & & $\mathbf{4{,}383{,}908}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Without its ImageNet classifier the Keras feature extractor holds about $4.05$\,M parameters (the commonly quoted $5.3$\,M includes that classifier), so one specialist has about $4.4$\,M parameters in total, of which roughly $0.33$\,M are trainable in Phase~1.
+
+\subsection{Why Two Specialists?}
+
+Spiral drawings probe rotational motor control, dominated by rigidity and tremor; waves probe continuous lateral movement, which bradykinesia and fatigue also affect. Because the visual evidence differs, one specialist per task lets each network spend all of its capacity on the patterns of its own task, and lets either model be retrained or replaced independently. At inference the \texttt{drawing\_type} field selects the specialist. \Cref{sec:ablation} measures what this design is worth.
+
+\section{Training Algorithm}
+\label{sec:training}
+
+Each specialist minimises the binary cross-entropy between labels $y_i \in \{0,1\}$ and predictions $\hat{p}_i$ over a mini-batch of size $N$,
+\begin{equation}
+\mathcal{L}_{\text{BCE}} = -\frac{1}{N}\sum_{i=1}^{N}\Big[\, y_i \log \hat{p}_i + (1-y_i)\log(1-\hat{p}_i) \Big],
+\label{eq:bce}
+\end{equation}
+using the Adam optimiser~\citep{kingma2015adam} with $\beta_1=0.9$ and $\beta_2=0.999$.
+
+Training runs in two phases (\Cref{tab:training-schedule}). Phase~1 trains only the new head while the backbone stays frozen, so the randomly initialised head cannot push large, noisy gradients into the pre-trained layers. Phase~2 unfreezes the last 30 backbone layers and fine-tunes them at a learning rate 100 times smaller, letting high-level features adapt to pen-on-paper textures without catastrophic forgetting~\citep{howard2018universal}. Early layers stay frozen because they detect generic edges and corners that transfer to any domain; unfreezing the whole backbone was tried during development and gave worse test accuracy.
+
+\begin{table}[htbp]
+    \centering
+    \caption{Training configuration of each specialist.}
+    \label{tab:training-schedule}
+    \renewcommand{\arraystretch}{1.2}
+    \begin{tabular}{>{\raggedright\arraybackslash}p{4.0cm}>{\raggedright\arraybackslash}p{4.9cm}>{\raggedright\arraybackslash}p{4.6cm}}
+        \toprule
+        \textbf{Setting} & \textbf{Phase 1 -- head warm-up} & \textbf{Phase 2 -- fine-tuning} \\
+        \midrule
+        Trainable layers & Head only (backbone frozen) & Head + last 30 backbone layers \\
+        Optimiser & Adam, LR $10^{-3}$ & Adam, LR $10^{-5}$ \\
+        Maximum epochs & 25 & 40 \\
+        Batch size & 16 (18 steps per epoch) & 16 (18 steps per epoch) \\
+        Online augmentation & rot.\ $10^{\circ}$, shift $0.05$, zoom $0.1$, h-flip & same as Phase 1 \\
+        EarlyStopping & val.\ loss, patience 10 & same \\
+        ReduceLROnPlateau & val.\ loss, factor 0.5, patience 4 & same \\
+        ModelCheckpoint & best val.\ accuracy & best val.\ accuracy (shared) \\
+        Random seed & 42 & 42 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\Cref{alg:training} states the procedure, implemented in \texttt{backend/model/train\_per\_type.py} and run once per drawing type.
+
+\begin{algorithm}[H]
+\caption{Two-phase training of one specialist.}
+\label{alg:training}
+\KwIn{Drawing type $d$; splits $\mathcal{D}^{\text{tr}}_d, \mathcal{D}^{\text{val}}_d, \mathcal{D}^{\text{te}}_d$; ImageNet backbone $f_\theta$; augmentation $\mathcal{A}$.}
+\KwOut{Specialist weights $\theta^\star_d$ and test-set metrics.}
+build the head on $f_\theta$; freeze all backbone layers; compile with Adam($10^{-3}$)\;
+\For{$e = 1, \ldots, 25$ \tcp*{Phase 1: head warm-up}}{
+    \ForEach{mini-batch $B$ from $\mathcal{A}(\mathcal{D}^{\text{tr}}_d)$}{update the head by minimising $\mathcal{L}_{\text{BCE}}(B)$\;}
+    evaluate on $\mathcal{D}^{\text{val}}_d$; checkpoint if validation accuracy improved; halve the LR after 4 epochs without improvement\;
+    \lIf{validation loss has not improved for 10 epochs}{\textbf{break}}
+}
+unfreeze the last 30 backbone layers; compile with Adam($10^{-5}$)\;
+\For{$e = 1, \ldots, 40$ \tcp*{Phase 2: fine-tuning}}{
+    repeat the Phase-1 loop, updating the head and the unfrozen layers\;
+}
+$\theta^\star_d \leftarrow$ checkpoint with the best validation accuracy\;
+evaluate $\theta^\star_d$ on $\mathcal{D}^{\text{te}}_d$ with 4-view TTA\;
+\Return{$\theta^\star_d$ and the test-set metrics}
+\end{algorithm}
+
+\section{Inference Algorithm}
+\label{sec:inference}
+
+\subsection{Four-View Test-Time Augmentation}
+
+At prediction time four views of the preprocessed image $x$ are formed --- the original, the horizontal flip $h(x)$, the vertical flip $v(x)$ and both flips --- and their probabilities are averaged (\Cref{fig:tta}):
+\begin{equation}
+\hat{p}(x) = \tfrac{1}{4}\big[\, f_d(x) + f_d(h(x)) + f_d(v(x)) + f_d(h(v(x))) \,\big].
+\label{eq:tta}
+\end{equation}
+The label is \emph{parkinson} when $\hat{p}>0.5$ and \emph{healthy} otherwise; the reported confidence is $\hat{p}$ or $1-\hat{p}$ accordingly. Flips are the right choice here because the diagnostic content of a drawing does not depend on whether a spiral turns clockwise or on the left-to-right direction of a wave, although the network's output can. Rotations are not repeated at test time since the offline augmentation already covers them. TTA adds no parameters and needs no retraining: it is a lightweight ensemble of one model with itself.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.78\textwidth]{figures/tta_views.png}
+    \caption{The four views used for test-time augmentation.}
+    \label{fig:tta}
+\end{figure}
+
+\subsection{Grad-CAM Explanation}
+
+Every prediction carries a Grad-CAM heat map~\citep{selvaraju2017gradcam}. Let $A^{k}$ be the $k$-th feature map of the last convolutional layer and $y$ the output for the parkinson class. The importance of each feature map is the spatial average of its gradient,
+\begin{equation}
+\alpha_k = \frac{1}{h \cdot w} \sum_{i=1}^{h} \sum_{j=1}^{w} \frac{\partial y}{\partial A^{k}_{ij}},
+\label{eq:gradcam-weights}
+\end{equation}
+and the map is the rectified weighted sum, normalised to $[0,1]$:
+\begin{equation}
+L_{\text{Grad-CAM}} = \frac{\mathrm{ReLU}\!\left(\sum_k \alpha_k A^{k}\right)}{\max\!\left(\mathrm{ReLU}\!\left(\sum_k \alpha_k A^{k}\right)\right) + \epsilon}.
+\label{eq:gradcam}
+\end{equation}
+The $7\times7$ map is resized to $224\times224$, coloured with the JET colour map and blended over the input ($60\%$ image, $40\%$ heat map), so warm colours mark the regions that pushed the decision towards \emph{parkinson}. Grad-CAM is used as a sanity check that the model attends to the drawing rather than the background; it is not a clinical biomarker.
+
+\Cref{alg:inference} summarises one request end to end.
+
+\begin{algorithm}[H]
+\caption{Inference for one request.}
+\label{alg:inference}
+\KwIn{Image $I$ (file or base64 canvas), drawing type $t$.}
+\KwOut{Label, confidence and heat-map URL.}
+$d \leftarrow t$ if $t \in \{\text{spiral}, \text{wave}\}$, else spiral\;
+\lIf{specialist $f_d$ is not loaded}{\Return{HTTP 503}}
+\lIf{$I$ is a canvas drawing}{$I \leftarrow 255 - I$ \tcp*{invert colours}}
+$x \leftarrow$ preprocess($I$): RGB, resize to $224\times224$, EfficientNet normalisation\;
+$\hat{p} \leftarrow$ mean of $f_d$ over the four flipped views of $x$\;
+\eIf{$\hat{p} > 0.5$}{label $\leftarrow$ parkinson; conf $\leftarrow \hat{p}$\;}{label $\leftarrow$ healthy; conf $\leftarrow 1-\hat{p}$\;}
+$H \leftarrow$ Grad-CAM($f_d$, $x$) blended over $I$; save $H$ and the resized original; delete the upload\;
+\Return{label, conf, $d$, URL of original, URL of $H$}
+\end{algorithm}
+
+\section{Evaluation Metrics}
+\label{sec:metrics}
+
+With \emph{parkinson} as the positive class and $TP$, $TN$, $FP$, $FN$ the confusion-matrix counts, the reported metrics are
+\begin{align}
+\text{Accuracy} &= \frac{TP + TN}{TP + TN + FP + FN}, &
+\text{Precision } (P) &= \frac{TP}{TP + FP}, \\[2pt]
+\text{Recall } (R) &= \frac{TP}{TP + FN}, &
+\text{Specificity} &= \frac{TN}{TN + FP}, \\[2pt]
+\text{F1} &= \frac{2PR}{P + R}, &
+\text{NPV} &= \frac{TN}{TN + FN},
+\end{align}
+together with the Matthews correlation coefficient~\citep{chicco2020advantages},
+\begin{equation}
+\text{MCC} = \frac{TP \cdot TN - FP \cdot FN}{\sqrt{(TP+FP)(TP+FN)(TN+FP)(TN+FN)}},
+\end{equation}
+which summarises the whole confusion matrix in one value between $-1$ and $+1$. Recall (sensitivity) measures how many PD cases are caught, which matters most in screening; specificity measures how many healthy people are correctly cleared. The ROC curve plots the true-positive against the false-positive rate as the threshold varies, and its area (ROC-AUC) measures threshold-independent discrimination~\citep{fawcett2006introduction} --- useful here because the best threshold depends on the setting. Confidence intervals for accuracy use the Wilson score method~\citep{wilson1927probable}. All metrics are computed per specialist (150 images each) and on the pooled test set (300 images).
+
+\section{Ethical Considerations}
+\label{sec:ethics}
+
+The dataset is publicly released and carries no personal identifiers, so the experimental work raises no consent or data-protection concerns. The deployed service deletes uploads after processing and stores no user information. The system must never be presented as a diagnostic device: it is a screening aid whose output is to be interpreted by a qualified clinician, and the interface states this alongside the confidence value and heat map. Clinical deployment would additionally require ethics committee approval, prospective validation on local patients and a clear framework of responsibility.

@@ -1,159 +1,176 @@
 ==============================================================
        SIMPLE PROJECT GUIDE FOR MAYURI
-       Parkinson's Disease Prediction Using CNN
+       Parkinson's Disease Prediction - Full Stack Web App
 ==============================================================
 
-Hi Mayuri! This guide will help you understand your project
-in a simple way. Don't worry, it's easy!
+Hi Mayuri! This guide explains your project in simple words.
 
 
 --------------------------------------------------------------
 WHAT IS THIS PROJECT ABOUT?
 --------------------------------------------------------------
-- This project detects if a person has Parkinson's disease
-- How? By looking at their hand drawings (spirals and waves)
+- It detects if a person has Parkinson's disease by looking
+  at their hand drawings (spirals and waves).
 - People with Parkinson's have shaky hands, so their drawings
-  look different from healthy people
-- We use a CNN (a type of AI) to learn this difference
+  look different from healthy people.
+- We use a deep learning model (EfficientNetB0) to learn
+  this difference from thousands of example images.
+- There are two separate "expert" models:
+    - One specialist that only looks at spiral drawings.
+    - One specialist that only looks at wave drawings.
+  Each one is better at its job than a single model that had
+  to learn both at once.
+
+
+--------------------------------------------------------------
+HIGH LEVEL PERFORMANCE (on the held-out test set, 300 images)
+--------------------------------------------------------------
+Combined accuracy : 86.3%
+Combined F1-score : 0.864
+Combined ROC-AUC  : 0.930
+
+Per type:
+  Spiral specialist : 82.7% accuracy, 0.891 AUC
+  Wave specialist   : 90.0% accuracy, 0.969 AUC
 
 
 --------------------------------------------------------------
 WHAT FILES ARE IN THIS PROJECT?
 --------------------------------------------------------------
 
-1. parkinson-prediction-using-simple-cnn.ipynb
-   ------------------------------------------
-   THIS IS YOUR MAIN FILE! (Jupyter Notebook)
+1. augmented_hw_dataset/
+   ---------------------
+   The DATASET. Already split into training/validation/testing
+   sub-folders for both spiral and wave drawings, and already
+   augmented (rotations, shifts, flips) so the model sees many
+   variations of each image.
 
-   What happens inside (step by step):
+2. backend/
+   --------
+   The Python Flask API server.
+     app.py        -> handles /api/predict and /api/predict-canvas,
+                      loads both specialist models, and uses 4-view
+                      Test-Time Augmentation (TTA) for best results.
+     config.py     -> file paths and image size constants.
+     model/
+       train_per_type.py                -> trains both specialists.
+       parkinsons_spiral.h5             -> trained spiral specialist.
+       parkinsons_wave.h5               -> trained wave specialist.
+       training_history_per_type.json   -> metrics and training curves.
+     utils/
+       preprocessing.py -> prepares the image before prediction.
+       grad_cam.py      -> heatmap showing what the model looked at.
 
-   Step 1: Load and show images
-           - Shows spiral drawings from healthy people
-           - Shows spiral drawings from Parkinson's patients
-           - Shows wave drawings from healthy people
-           - Shows wave drawings from Parkinson's patients
-
-   Step 2: Build the CNN Model
-           - Creates a neural network with layers:
-             > Conv2D (finds patterns in images)
-             > MaxPooling2D (reduces image size)
-             > Flatten (converts to 1D)
-             > Dense (makes final decision)
-
-   Step 3: Prepare the Images
-           - Resizes all images to 128x128 pixels
-           - Applies data augmentation (zoom, flip, shear)
-           - Splits into training and testing sets
-
-   Step 4: Train the Model
-           - Model learns from 72 training images
-           - Tests on 30 testing images
-           - Runs for up to 48 epochs (rounds of learning)
-
-   Step 5: Show Results
-           - Displays accuracy and loss graphs
-
-
-2. drawings.zip / spiral.zip / wave.zip
-   ------------------------------------
-   These contain the DATASET (images):
-   - Spiral drawings by healthy people
-   - Spiral drawings by Parkinson's patients
-   - Wave drawings by healthy people
-   - Wave drawings by Parkinson's patients
-
-   You need to EXTRACT these before running the notebook!
-
-
-3. output/ folder
-   ---------------
-   Contains screenshots/images used for documentation:
-   - accuracy.PNG      -> Shows model accuracy graph
-   - dataset.PNG       -> Shows dataset structure
-   - healthy.PNG       -> Sample healthy spiral drawings
-   - parkinson.PNG     -> Sample Parkinson's spiral drawings
-   - wave-healthy.PNG  -> Sample healthy wave drawings
-   - wave-parkinson.PNG-> Sample Parkinson's wave drawings
-   - overview.PNG      -> Project overview image
-
-
-4. README.md
+3. frontend/
    ---------
-   Project description file (what you show to others)
+   The React web app. Has an upload form and drawing canvas.
+   Talks to the backend using /api/predict.
+
+4. src/
+   ----
+   The root Vite SPA used for design/demo pages (routes like
+   /upload, /about) - a second frontend surface.
+
+5. README.md
+   ---------
+   Short project description (what you show to others).
 
 
 --------------------------------------------------------------
 HOW TO RUN THE PROJECT?
 --------------------------------------------------------------
 
-Step 1: Extract the zip files
-         - Extract "drawings.zip" in the same folder
-         - This will create a "drawings" folder
+Step 1: Install backend dependencies
+        cd backend
+        pip install -r requirements.txt
 
-Step 2: Open Jupyter Notebook
-         - Open terminal/command prompt
-         - Type: jupyter notebook
-         - Click on "parkinson-prediction-using-simple-cnn.ipynb"
+Step 2: Install frontend dependencies
+        cd ../frontend
+        npm install
 
-Step 3: Run each cell
-         - Press Shift + Enter to run each cell one by one
-         - OR click "Run All" from the menu
+Step 3: Start the backend (port 5001)
+        cd ../backend
+        python3 app.py
+
+Step 4: In a new terminal, start the frontend (port 5173)
+        cd frontend
+        npm run dev
+
+Step 5: Open http://localhost:5173 in your browser.
+
+
+(OPTIONAL) Retrain the models:
+        python3 backend/model/train_per_type.py
+This takes about 15-20 minutes on a laptop CPU and produces
+new .h5 files in backend/model/.
 
 
 --------------------------------------------------------------
 WHAT LIBRARIES ARE USED?
 --------------------------------------------------------------
-
-1. keras / tensorflow - For building the CNN model
-2. matplotlib        - For showing graphs and images
-3. os                - For reading files from folders
-
-Install them using:
-   pip install tensorflow matplotlib
+Backend  : flask, flask-cors, tensorflow (2.16.x), pillow,
+           numpy, scikit-learn, opencv-python-headless
+Frontend : react, vite, tailwindcss, framer-motion, axios
 
 
 --------------------------------------------------------------
-SIMPLE EXPLANATION OF CNN (for viva)
+SIMPLE EXPLANATION OF THE MODEL (for viva)
 --------------------------------------------------------------
 
-CNN = Convolutional Neural Network
+EfficientNetB0 + Transfer Learning
+- EfficientNetB0 is a pre-trained image recognition model
+  (it already learned useful patterns from millions of images
+  on ImageNet).
+- We take it, freeze most of it, and retrain only the last
+  few layers on our drawings (this is "transfer learning").
+- We do it twice:
+    Phase 1: train just the new classifier head (fast learning).
+    Phase 2: unfreeze the last 30 layers of the base model and
+             fine-tune very gently.
 
-Think of it like this:
-- You show the computer many pictures
-- Computer learns what healthy drawings look like
-- Computer learns what Parkinson's drawings look like
-- When you show a new drawing, it tells you which type it is!
-
-Layers in simple words:
-- Conv2D     = Finds edges, shapes, patterns in image
-- MaxPooling = Makes image smaller (keeps important parts)
-- Flatten    = Converts 2D image to 1D list
-- Dense      = Makes the final Yes/No decision
+Test-Time Augmentation (TTA)
+- At prediction time, we feed the image four ways to the model:
+    1. Original
+    2. Flipped left-right
+    3. Flipped up-down
+    4. Flipped both ways
+- We average the four predictions. This removes noise and gives
+  a more reliable answer.
 
 
 --------------------------------------------------------------
 KEY TERMS TO REMEMBER (for viva)
 --------------------------------------------------------------
-
-- Parkinson's Disease: Brain disorder causing shaky hands
-- CNN: AI that can understand images
-- Training Data: Images used to teach the model
-- Testing Data: Images used to check if model learned well
-- Epoch: One complete round of training
-- Accuracy: How many correct predictions (higher = better)
-- Binary Classification: Choosing between 2 options
-                         (Healthy or Parkinson's)
+- Transfer Learning : Starting from a pre-trained model
+                      instead of training from scratch.
+- Two-Phase Fine-Tuning : Train the head first, then unfreeze
+                          the base gently.
+- Test-Time Augmentation : Average predictions over flipped
+                           versions of the input for stability.
+- EfficientNetB0 : A compact, accurate image model family.
+- Grad-CAM : Heatmap showing which pixels the model focused on.
+- Precision : Of the predicted Parkinson cases, how many were
+              actually Parkinson.
+- Recall    : Of the actual Parkinson cases, how many did we
+              catch.
+- F1-score  : Balanced combination of precision and recall.
+- ROC-AUC   : Threshold-independent measure of how well the
+              model separates the two classes (1.0 is perfect,
+              0.5 is random).
 
 
 --------------------------------------------------------------
-DATASET DETAILS
+DATASET DETAILS (augmented_hw_dataset)
 --------------------------------------------------------------
+                 healthy   parkinson   total
+Spiral training   144       144         288
+Spiral validation  36        36          72
+Spiral testing     75        75         150
+Wave   training   144       144         288
+Wave   validation  36        36          72
+Wave   testing     75        75         150
 
-Training Images: 72 (36 healthy + 36 parkinson)
-Testing Images:  30 (15 healthy + 15 parkinson)
-
-Image Size: 128 x 128 pixels
-Image Type: RGB (colored)
+Image size at training: 224 x 224 pixels (RGB)
 
 
 ==============================================================

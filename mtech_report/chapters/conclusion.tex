@@ -1,0 +1,45 @@
+\chapter{Conclusion}
+\label{cha:conclusion}
+
+\section{Summary of the Study}
+\label{sec:concl-summary}
+
+This dissertation designed, implemented, evaluated and deployed a deep-learning system that screens for Parkinson's disease from a single image of a hand-drawn spiral or wave. Rather than one model for all drawings, two task-specific specialists were trained, each an ImageNet-pre-trained EfficientNetB0 with a small regularised binary head, fitted by a two-phase transfer-learning schedule that first trains the head with the backbone frozen and then fine-tunes the last 30 backbone layers at a very low learning rate. At inference, four flipped views are averaged to stabilise the prediction and a Grad-CAM heat map shows the regions that drove it. The trained models are served by a Flask REST API behind a React interface, so the work ends in a usable application rather than a set of weights.
+
+Evaluation used a class-balanced set of $1{,}020$ images with a fixed split, and every headline number is measured on the 300 held-out test images, which come from 60 original drawings that appear nowhere in training or validation.
+
+\section{Main Findings}
+\label{sec:concl-findings}
+
+\begin{enumerate}
+    \item The approach works on unseen drawings. The combined system reaches $86.3\%$ accuracy, $0.861$ precision, $0.867$ sensitivity, $0.860$ specificity, $0.864$ F1-score, $0.727$ MCC and $0.930$ ROC-AUC. At the level of original drawings, accuracy is $85.0\%$ and AUC $0.943$; taking the repeated augmented copies into account, the realistic $95\%$ interval for accuracy is about $79$--$93\%$.
+    \item Wave drawings are more informative than spirals. The wave specialist ($90.0\%$ accuracy, AUC $0.969$) outperforms the spiral specialist ($82.7\%$, AUC $0.891$) on every metric and is better calibrated, so the wave task is the safer choice when only one drawing can be collected.
+    \item Specialisation pays off. Against a joint model of the same architecture, the two specialists cut false positives from 38 to 21 at identical sensitivity, raising accuracy from $80.7\%$ to $86.3\%$ and specificity from $0.747$ to $0.860$.
+    \item Test-time augmentation is a cheap gain. Averaging four flipped views adds $2.3$ percentage points of accuracy for about $0.17$ seconds of extra CPU time per request.
+    \item The system improves on the baseline and is competitive with the literature. It gains about 9 points of accuracy over the simple-CNN baseline on a test set almost ten times larger, and matches published methods while using a network of only about $4.4$\,M parameters per specialist.
+    \item It is practical. A complete prediction with TTA and Grad-CAM takes about $0.6$~s on a laptop CPU, all 17 automated system tests pass, and the application runs from a single command.
+\end{enumerate}
+
+The study also produced two methodological lessons. Validation accuracy ($0.95$--$0.98$) was far higher than test accuracy because every validation drawing also appears in the training split as another augmented copy; only the test split gives an honest estimate. And evaluation must account for the fact that each test drawing appears five times, otherwise the reported confidence intervals are about twice as narrow as they should be.
+
+\section{Contributions to Knowledge}
+\label{sec:concl-contrib}
+
+\begin{itemize}
+    \item A reproducible reference pipeline for drawing-based PD classification: a fixed, class-balanced dataset protocol, a two-phase training schedule, four-view TTA evaluation, and scripts that regenerate every metric and figure in this report from the saved models and logs. The source dataset is publicly available, and the exact augmented split is available from the authors on request.
+    \item An empirical case study of task specialisation in a small-data medical imaging problem, with a component analysis that separates the contribution of the split from that of test-time augmentation, and with per-task results rather than a single aggregated accuracy.
+    \item An evaluation protocol that respects augmentation: a cluster bootstrap and a drawing-level analysis that expose the true effective sample size, which published work on this dataset family has largely overlooked.
+    \item A deployed, explainable application with a documented REST API and a Grad-CAM heat map for every prediction, together with a research paper prepared from this work.
+\end{itemize}
+
+\section{Practical Implications}
+\label{sec:concl-practical}
+
+For the clinic, the implication is that a zero-cost pen-and-paper screen that neurologists already use can be sharpened by a deep-learning assistant running on an ordinary laptop. With sensitivity near $87\%$ and specificity near $86\%$, the system is plausible as a triage tool that points patients towards earlier specialist review in places where no movement-disorder specialist is available. It is not a diagnostic device, and roughly one PD drawing in eight is missed, so its output must always be read alongside a clinical assessment; the confidence value and heat map exist precisely so that a clinician can judge how much weight to give each result.
+
+For the developer, the implications are concrete: ImageNet pre-training is the right starting point for a few hundred labelled medical images; per-task specialisation repays its modest extra training cost whenever the task is known at inference; test-time augmentation is close to free; and a test set must be both large enough and analysed carefully enough for its confidence interval to mean anything.
+
+\section{Final Thoughts}
+\label{sec:concl-final}
+
+The system delivered with this dissertation is a screening aid, not a diagnostic instrument, and its strengths and limits have been characterised openly rather than reported as a single flattering number. The most important next step is a prospective, cross-cohort evaluation on drawings captured outside the training distribution, together with leakage-free re-splitting, calibration and, in time, multimodal input and severity estimation. The released code, the documented dataset split, the deployed application and the documented evaluation protocol are intended to make that next step straightforward, so that simple pen-and-paper screening for Parkinson's disease might one day become a routine first check in clinics that today have no ready access to a specialist.

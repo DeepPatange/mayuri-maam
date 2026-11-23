@@ -1,0 +1,185 @@
+\chapter{Introduction}
+
+\section{Background}
+\label{sec:background}
+
+Parkinson's disease (PD) is the second-most-common neurodegenerative disorder
+worldwide after Alzheimer's disease, affecting more than ten million people
+globally and an estimated seven million individuals in India and the wider
+South Asian region~\citep{poewe2017parkinson, dorsey2018global}. PD originates
+from the progressive death of dopaminergic neurons in the substantia nigra,
+which disrupts the dopamine signalling that ordinarily controls smooth,
+purposeful movement. The clinical syndrome that emerges is dominated by four
+\emph{cardinal motor signs}: resting tremor (typically $4$--$6$~Hz),
+bradykinesia (slowness of voluntary movement), rigidity (increased muscle
+tone) and postural instability~\citep{jankovic2008pd}. Non-motor symptoms ---
+including REM-sleep behaviour disorder, anosmia, autonomic dysfunction and
+later cognitive decline --- often precede the motor signs by years or even
+decades, but they are notoriously difficult to attribute to PD until the motor
+phenotype emerges.
+
+Although there is presently no disease-modifying cure, early detection
+materially improves quality of life: levodopa-based pharmacotherapy is more
+effective in the early disease stages, physiotherapy programmes preserve
+motor reserve, and patients can plan ahead for non-motor symptoms. Yet PD is
+chronically under-diagnosed. A meta-analysis by~\citet{rizzo2016accuracy}
+reports that even movement-disorder specialists misclassify PD in
+approximately $20$--$30\%$ of cases at first visit, and the gap widens
+sharply in primary-care settings and in regions with limited access to
+neurology services. Diagnostic delay is, therefore, both a clinical and a
+public-health problem, and computer-aided screening tools that are cheap,
+non-invasive and deployable on a phone or laptop have the potential to bring
+forward the moment of detection by months or years.
+
+Among the various screening modalities investigated in the literature ---
+gait analysis, voice recordings, smart-phone accelerometry, neuroimaging,
+electrophysiology and digital handwriting analytics --- the
+\textbf{spiral and wave drawing tests} stand out for their simplicity. The
+patient is asked to trace an Archimedean spiral and a horizontal sinusoidal
+wave with a pen on paper or a stylus on a tablet, and the drawing is then
+assessed visually or quantitatively. \citet{zham2017distinguishing} showed
+that simple kinematic features extracted from such drawings --- pen pressure,
+average velocity and dynamic spiral envelope --- are statistically separable
+between PD patients and age-matched controls. More recent work has shown that
+the static, photographed image of such a drawing alone carries enough
+visual information for a convolutional neural network to distinguish the two
+classes with accuracy comparable to dedicated kinematic
+systems~\citep{pereira2016convolutional, gil2020spiral}.
+
+The present dissertation builds on this line of work. We treat the binary
+classification of a single photographed drawing as a transfer-learning
+problem on top of a modern image backbone, deploy the resulting model behind
+a web application, and evaluate the system not only by classical
+classification metrics but also by qualitative inspection of the
+\emph{Grad-CAM} heat maps that surface which parts of the drawing influenced
+each decision.
+
+\section{Problem Statement}
+\label{sec:problem}
+
+Existing publicly available baselines for the Parkinson's drawings
+classification problem rely on shallow, hand-rolled convolutional neural
+networks (typically two convolution-pool blocks followed by a single dense
+layer) trained from random initialisation on the original 102-image
+\textit{Parkinson's Drawings} dataset of~\citet{andrade2017dataset}. Such
+baselines suffer from three concrete weaknesses:
+
+\begin{enumerate}
+    \item The classifier is forced to learn both low-level edge filters
+          \emph{and} task-specific Parkinson's discriminators from a few
+          dozen training images, which makes generalisation to unseen
+          patients fragile and the reported accuracy highly variable
+          between runs.
+    \item A single model is trained jointly on spiral and wave drawings,
+          even though the visual signatures of Parkinsonian impairment
+          differ markedly between the two tasks (high-frequency oscillation
+          along the wave baseline versus loss of radial regularity in
+          spirals). Sharing weights between the two tasks therefore acts as
+          an information bottleneck rather than as helpful inductive bias.
+    \item Predictions on test images are made from a single forward pass.
+          Because the convolutional backbone is not strictly rotation- or
+          reflection-equivariant, the prediction depends on the
+          (essentially arbitrary) orientation in which the drawing happens
+          to be captured by the camera. This adds noise to the final
+          classification.
+\end{enumerate}
+
+Concretely, this dissertation seeks to answer the following question:
+\begin{quote}
+\itshape
+Can a transfer-learning pipeline that (a)~uses a modern ImageNet-pre-trained
+backbone, (b)~trains separate specialists for spiral and wave drawings and
+(c)~averages predictions across four flipped views improve the classification
+performance and the deployability of a hand-drawing Parkinson's screening
+system relative to the prior simple-CNN baseline, without overfitting on
+the comparatively small training set?
+\end{quote}
+
+\section{Objectives of the Study}
+\label{sec:objectives}
+
+The work pursues five concrete objectives:
+
+\begin{enumerate}
+    \item \textbf{Curate} a pre-augmented, pre-split dataset of $1{,}020$
+          spiral and wave drawings (the
+          \textit{augmented\_hw\_dataset}) that fixes the train/validation/
+          test partition so that experiments are exactly reproducible.
+    \item \textbf{Develop} a two-phase transfer-learning training pipeline
+          on top of EfficientNetB0 that respects the limited data regime
+          while still benefiting from the ImageNet feature hierarchy.
+    \item \textbf{Specialise} the architecture into two task-specific models
+          --- one for spiral drawings, one for wave drawings --- and
+          evaluate the resulting ensemble against a single combined model.
+    \item \textbf{Quantify} the classification performance using accuracy,
+          precision, recall, F1-score, ROC-AUC and confusion matrices,
+          benchmarked against the simple-CNN baseline of
+          \citet{pradnya2021parkinson}.
+    \item \textbf{Deploy} the trained system as a single-binary Flask
+          application (served by gunicorn) that drives a React user
+          interface and returns both the classification and a Grad-CAM heat
+          map, making the system practically usable as a screening
+          assistant rather than a research artefact.
+\end{enumerate}
+
+\section{Significance of the Study}
+\label{sec:significance}
+
+The study is significant for three reasons. \emph{Clinically}, it sharpens a
+zero-cost, paper-and-pen screening modality that is already familiar to
+neurologists, demonstrating that test-set accuracy of $\approx 86\%$ with
+ROC-AUC $0.93$ is achievable on a publicly available, distributionally
+realistic dataset. While this performance does not replace a neurologist's
+assessment, it is competitive with, and often exceeds, what a primary-care
+physician would achieve without specialist training, suggesting a role as a
+triage tool that nudges patients towards earlier specialist
+consultation~\citep{rizzo2016accuracy}. \emph{Methodologically}, the work
+contributes a concrete, reproducible case study of \emph{task-decomposed
+transfer learning} in a small-data medical-imaging setting: instead of
+brute-forcing a single backbone to handle two visually distinct sub-tasks,
+each sub-task receives its own specialist and the two are combined at the
+prediction layer. The same recipe transfers to other multi-modality medical
+screening problems (e.g.\ different MRI sequences, different anatomy types).
+\emph{Practically}, the dissertation delivers a complete, deployed software
+artefact --- not just trained weights --- including a packaged backend, a
+production-built React UI, Grad-CAM visualisations and a fully scripted
+training-and-report pipeline that can be re-run in roughly twenty minutes on
+a laptop CPU.
+
+\section{Scope and Limitations}
+\label{sec:scope}
+
+The scope of this dissertation is deliberately bounded. The system performs
+\textbf{binary classification} of a single photographed drawing
+(\emph{healthy} vs.\ \emph{parkinson}); it does not stage the disease, does
+not estimate symptom severity on the Unified Parkinson's Disease Rating
+Scale (UPDRS), and does not consume time-series pen-pressure or velocity
+features. Inputs are assumed to be reasonably well-cropped photographs or
+canvas drawings of either an Archimedean spiral or a horizontal sinusoidal
+wave on a light background; the present pipeline does not include an
+explicit drawing-versus-non-drawing rejection stage. The dataset is drawn
+from a single source (NIATS, Federal University of Uberlândia) and may
+not fully represent the diversity of writing implements, papers, lighting
+conditions and demographics encountered in a multi-centre clinical
+deployment; cross-cohort generalisation is identified as a key direction
+for future work in Chapter~\ref{cha:conclusion}.
+
+\section{Structure of the Report}
+\label{sec:structure}
+
+The remainder of the dissertation is organised as follows.
+\textbf{Chapter~\ref{cha:litreview}} reviews the medical and computational
+literature underlying drawing-based PD detection, surveys prior
+deep-learning approaches and identifies the research gaps the present work
+addresses. \textbf{Chapter~\ref{cha:theoretical}} formally describes the
+proposed system: the augmented dataset, the EfficientNetB0 specialist
+architecture, the two-phase training schedule, the test-time augmentation
+inference protocol and the deployment topology. \textbf{Chapter~\ref{cha:results}}
+reports the quantitative results --- training curves, confusion matrices, ROC
+curves and a head-to-head comparison with the prior simple-CNN baseline ---
+and discusses what they imply about the strengths and the limits of the
+proposed pipeline. \textbf{Chapter~\ref{cha:conclusion}} summarises the
+contributions, states the practical implications and outlines avenues for
+future research. The bibliography lists all references, and the appendix
+collects the most important code listings, the live-deployment API
+specification and selected screenshots of the deployed web application.

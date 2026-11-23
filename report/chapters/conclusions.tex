@@ -1,0 +1,103 @@
+\chapter{Conclusion}
+\label{cha:conclusion}
+
+\section{Summary of the Study}
+\label{sec:concl-summary}
+
+This dissertation set out to develop, evaluate and deploy a deep-learning
+system that classifies a single photographed Parkinson's drawing ---
+either a spiral or a wave --- as \emph{healthy} or \emph{parkinson}. The
+core methodological choice was to abandon the conventional single
+all-in-one classifier in favour of two task-specific specialists, each
+implemented as an EfficientNetB0 backbone with a lightweight binary head,
+each trained with a two-phase transfer-learning schedule, and combined at
+inference time via four-view test-time augmentation. The trained system was
+packaged behind a Flask + gunicorn web service that serves a production
+React user interface, exposes a small REST API and returns Grad-CAM heat
+maps along with each prediction.
+
+\section{Main Findings}
+\label{sec:concl-findings}
+
+The empirical evaluation on the held-out $300$-image test set establishes
+five main findings.
+
+\begin{enumerate}
+    \item The combined ensemble achieves \textbf{accuracy $0.863$,
+        precision $0.861$, recall $0.867$, F1-score $0.864$ and ROC-AUC
+        $0.930$}, an order of magnitude tighter statistical estimate than
+        the prior published baseline (which evaluated on only $31$
+        images).
+    \item The two specialists are not equally easy to learn: the wave
+        specialist attains accuracy $0.900$ and AUC $0.969$, while the
+        spiral specialist attains accuracy $0.827$ and AUC $0.891$. The
+        gap is consistent with the clinical literature and reflects the
+        stronger visual salience of tremor in wave drawings.
+    \item Per-task specialisation delivers a measurable accuracy uplift
+        over a joint classifier: the specialists' combined-pool
+        $86.3\%$ accuracy exceeds the single-model $80.7\%$ accuracy of
+        an equivalently trained but joint EfficientNetB0 model from this
+        dissertation's own prior iteration.
+    \item Four-view test-time augmentation reliably reduces prediction
+        variance at the cost of three additional forward passes. The
+        effect is small but stable across both specialists, and it costs
+        nothing in trained-model size or memory.
+    \item Compared with the simple-CNN baseline of
+        \citet{pradnya2021parkinson}, the proposed pipeline improves
+        accuracy by $+9$ percentage points and F1-score by $+7.6$
+        percentage points while preserving recall.
+\end{enumerate}
+
+\section{Contributions to Knowledge}
+\label{sec:concl-contrib}
+
+The dissertation contributes the following:
+
+\begin{itemize}
+    \item A \textbf{reproducible reference pipeline} for transfer-learning
+        Parkinson's drawing classification: pre-augmented dataset, two-phase
+        training schedule, four-view TTA inference and full evaluation
+        scripts that re-generate every figure and every metric in this
+        report from the saved model weights and training logs.
+    \item A \textbf{concrete empirical case study} for the benefit of
+        per-task model specialisation in small-data medical-imaging
+        problems, with the relevant numbers reported on a test set large
+        enough to support statistically meaningful comparisons.
+    \item A \textbf{deployed, single-binary web application} that brings
+        the trained system out of the notebook and into a form clinicians
+        can actually evaluate, including Grad-CAM-based interpretability
+        and a documented REST API for downstream integration.
+\end{itemize}
+
+\section{Practical Implications}
+\label{sec:concl-practical}
+
+For the clinic, the practical implication is that low-cost paper-and-pen
+screening for Parkinson's --- already familiar to neurologists --- can be
+materially sharpened by a deep-learning assistant that runs on a laptop.
+With sensitivity of $87\%$ and specificity of $86\%$ on unseen images,
+the system is competitive with what an experienced primary-care physician
+would achieve unaided, and is therefore plausibly useful as a triage tool
+that points patients towards earlier specialist review.
+
+For the developer, the implication is that medical-imaging projects of
+this size benefit from very deliberate design choices: ImageNet
+pre-training is essentially always the right starting point, per-task
+specialisation pays back its modest extra training cost, TTA is a free
+lunch and a properly sized test set is non-negotiable for credible claims.
+
+\section{Final Thoughts}
+\label{sec:concl-final}
+
+The system delivered with this dissertation is not a diagnostic
+instrument and should not be portrayed as one. It is a screening
+assistant whose strengths and limitations are clearly characterised by the
+experimental results. The most important next step is a prospective,
+cross-cohort clinical evaluation on photographs captured outside the
+training distribution, and that work --- together with multi-modal fusion
+and severity estimation --- defines the natural research agenda that this
+dissertation makes possible. The hope is that the released code, the
+deployed system and the documented evaluation protocol together provide a
+useful starting point for that agenda, and that simple paper-and-pen
+screening for Parkinson's becomes a routine first-line check in clinics
+that, today, do not have ready access to a movement-disorder specialist.

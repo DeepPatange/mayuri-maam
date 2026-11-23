@@ -1,0 +1,58 @@
+\chapter{Conclusions and Future Scope}
+\label{cha:conclusion}
+
+\section{Conclusions}
+\label{sec:concl-summary}
+
+This dissertation designed, implemented, evaluated and deployed a deep-learning system that screens for Parkinson's disease from a single image of a hand-drawn spiral or wave. Instead of one model for all drawings, the system uses two task-specific specialists, each an ImageNet-pre-trained EfficientNetB0 with a small regularised classification head, trained with a two-phase transfer-learning schedule. Predictions are stabilised by four-view test-time augmentation and explained by Grad-CAM heat maps, and the models are served through a Flask REST API and a React web application.
+
+The main conclusions are:
+
+\begin{enumerate}
+    \item \textbf{The approach works on unseen drawings.} On 300 test images derived from 60 original drawings that the models never saw, the combined system achieves $86.3\%$ accuracy, $0.861$ precision, $0.867$ sensitivity, $0.860$ specificity, $0.864$ F1-score, $0.727$ MCC and $0.930$ ROC-AUC. At the level of original drawings, accuracy is $85.0\%$ and AUC $0.943$. Taking the repeated copies of each drawing into account, the 95\% confidence interval for accuracy is about $79$--$93\%$.
+    \item \textbf{Wave drawings are more informative than spirals.} The wave specialist ($90.0\%$ accuracy, AUC $0.969$) outperforms the spiral specialist ($82.7\%$, AUC $0.891$) on every metric and is better calibrated. When only one drawing can be collected, the wave task is the better choice with the current models.
+    \item \textbf{Specialisation pays off.} Compared with a joint model of the same architecture, the specialists cut false positives from 38 to 21 at identical sensitivity, raising accuracy from $80.7\%$ to $86.3\%$ and specificity from $0.747$ to $0.860$.
+    \item \textbf{Test-time augmentation is a cheap gain.} Averaging four flipped views adds $2.3$ percentage points of accuracy for about $0.17$ seconds of extra CPU time per request.
+    \item \textbf{The system improves on the baseline and is competitive with the literature.} It improves accuracy by about 9 points over the simple-CNN baseline, on a test set almost ten times larger, and is in the range of published methods while using a network of only about 4.4\,M parameters per specialist.
+    \item \textbf{The system is practical.} A complete prediction with TTA and Grad-CAM takes about $0.6$ seconds on a laptop CPU, all 17 automated system tests pass, and the application runs from a single command.
+\end{enumerate}
+
+The analysis also produced important methodological lessons. Validation accuracy (0.95--0.98) was much higher than test accuracy because every validation drawing also appears in the training split as another augmented copy; only the test split gives an honest estimate. Evaluation must also account for the fact that each test drawing appears several times, otherwise the confidence intervals are too narrow.
+
+\section{Contributions}
+\label{sec:concl-contrib}
+
+\begin{itemize}
+    \item A reproducible pipeline for drawing-based PD classification: dataset protocol, two-phase training, four-view TTA evaluation and scripts that regenerate every metric and figure from the saved models and logs.
+    \item An empirical study of task specialisation and TTA in a small-data medical imaging problem, with ablations, drawing-level analysis and confidence intervals that account for correlated test images.
+    \item A deployed web application with a documented REST API (including a canvas endpoint for tablet or mobile clients), Grad-CAM explanations and a medical disclaimer.
+    \item A research paper describing the method and results in IEEE conference format.
+\end{itemize}
+
+\section{Limitations}
+\label{sec:concl-limits}
+
+\begin{itemize}
+    \item All data come from a single public source and capture protocol; the test set contains only 30 original drawings per type, and subject-level separation between splits could not be verified.
+    \item Validation accuracy is inflated by leakage between the training and validation splits, which weakens model selection.
+    \item The system gives a binary result only and does not estimate severity or distinguish PD from other movement disorders.
+    \item Only static images are used; dynamic pen information is ignored.
+    \item The drawing type must be supplied by the user, and the spiral specialist's confidence values are not well calibrated.
+    \item The system has not been validated clinically.
+\end{itemize}
+
+\section{Future Scope}
+\label{sec:future}
+
+\begin{enumerate}
+    \item \textbf{Leakage-free re-splitting and cross-validation.} Split the data by original drawing --- and by person where identifiers exist --- \emph{before} augmentation, and use grouped $k$-fold cross-validation to report the mean and variance of every metric.
+    \item \textbf{More and more diverse data.} Collect further drawings, especially spirals from people with mild PD and from healthy elderly subjects, using different pens, papers, cameras and lighting, and test the system on that external data.
+    \item \textbf{Subject-level fusion and automatic type detection.} Fuse the two specialists' outputs when a spiral and a wave come from the same person, and add a small classifier that recognises the drawing type so the user no longer has to supply it.
+    \item \textbf{Calibration and uncertainty.} Apply temperature or Platt scaling, report reliability diagrams, and introduce an explicit \emph{uncertain} verdict that recommends a repeat test.
+    \item \textbf{Multimodal input and severity grading.} Record pen pressure, speed and in-air movement with a stylus and fuse them with the image features, and replace the binary output with an ordinal head trained against clinical scores such as MDS-UPDRS.
+    \item \textbf{Mobile client and clinical validation.} Build a mobile client on the existing canvas endpoint and run a prospective study with a neurology clinic comparing the system's output with specialist diagnosis.
+\end{enumerate}
+
+\section{Final Remarks}
+
+The system developed in this dissertation is not a diagnostic device and must not be presented as one. It is a screening assistant whose strengths and weaknesses have been measured and reported openly. With more diverse data, leakage-free evaluation and clinical validation, tools of this kind could make simple pen-and-paper screening for Parkinson's disease a routine first check in places that today have no access to a movement-disorder specialist.

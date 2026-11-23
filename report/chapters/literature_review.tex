@@ -1,0 +1,184 @@
+\chapter{Literature Review}
+\label{cha:litreview}
+
+\section{Introduction}
+\label{sec:lit-intro}
+
+The literature germane to this dissertation lies at the intersection of
+three communities: (i)~movement-disorder neurology, which is responsible
+for the clinical insight that hand-drawn spirals and waves carry an
+unambiguous Parkinsonian motor signature; (ii)~classical computer vision and
+machine learning, which provided the first generation of automated
+Parkinson's screening systems based on hand-crafted geometric and kinematic
+features; and (iii)~deep learning, which over the past five years has
+overtaken the hand-crafted-feature pipelines on essentially every relevant
+benchmark. This chapter surveys each of these strands, identifies the
+specific gaps the present work closes and consolidates the theoretical
+background that subsequent chapters draw on.
+
+\section{Clinical Background: Why Drawings Matter}
+\label{sec:lit-clinical}
+
+Parkinson's disease damages the basal-ganglia--thalamic--cortical motor
+loop. As dopaminergic neurons in the substantia nigra die, the down-stream
+inhibition--disinhibition balance shifts, producing the cardinal motor signs
+of resting tremor, bradykinesia and rigidity~\citep{poewe2017parkinson,
+jankovic2008pd}. These three signs interact with handwriting in
+characteristic ways.
+
+\textit{Resting tremor} produces a roughly $4$--$6$~Hz oscillation that
+modulates the trajectory of the pen as the patient draws; in spirals this
+manifests as a high-frequency ripple superimposed on the otherwise smooth
+radial expansion, and in waves it produces a visible jitter along the
+horizontal baseline.
+
+\textit{Bradykinesia} expresses itself as slower drawing speed and reduced
+pen pressure, which in static photographs is harder to observe directly but
+shows up indirectly as thinner, less confident strokes and frequent
+micro-pauses that leave visible kinks in the line.
+
+\textit{Rigidity} reduces the range of voluntary motion; spirals drawn by
+PD patients are typically smaller, less even and contain corners where
+the patient effectively re-plans the trajectory.
+
+Together, these signs cause the characteristic visual phenomenon of
+\emph{micrographia} (small, cramped writing) that neurologists have used as
+a bedside clue since the early twentieth
+century~\citep{mclennan1972micrographia}. The contemporary motivation for
+treating drawings as a screening instrument was crystallised by
+\citet{zham2017distinguishing}, who showed in a controlled study with
+$28$ PD patients and $27$ age-matched controls that simple kinematic
+features extracted from a digitised spiral (average drawing speed, pen
+pressure, dynamic spiral envelope) distinguish the two groups with up to
+$93\%$ accuracy. Subsequent studies have replicated and extended this
+finding using both tablet-based digital pens and conventional paper
+captures~\citep{drotar2014analysis, kotsavasiloglou2017machine}.
+
+\section{Hand-Crafted Feature Pipelines}
+\label{sec:lit-handcrafted}
+
+The first wave of automated drawing-based PD detection systems extracted
+explicit, interpretable features and fed them to classical machine-learning
+classifiers. \citet{pereira2016convolutional} compared a Random
+Forest, an Optimum-Path Forest classifier and a Naïve Bayes on histogram
+features derived from spiral drawings, reporting accuracies in the
+$70$--$80\%$ range. \citet{drotar2014analysis} used kinematic and
+pressure features from a digital tablet and trained a Support Vector
+Machine, achieving cross-validated accuracy of $85\%$ on a 75-subject
+cohort. The advantage of these systems is interpretability --- the
+clinician knows exactly which feature drove the decision --- but their
+disadvantage is that the feature set has to be re-engineered for each
+new task (waves vs.\ spirals, tablet vs.\ paper) and that subtle visual
+cues that resist explicit feature engineering are simply not captured.
+
+\section{Deep-Learning Approaches}
+\label{sec:lit-deep}
+
+The deep-learning era began for this problem with
+\citet{pereira2018convolutional}, who trained a Convolutional Neural
+Network (CNN) end-to-end on raw photographs of spirals and waves and showed
+that a learned feature hierarchy could match or exceed hand-crafted
+pipelines without explicit feature design. \citet{gil2020spiral} then
+showed that ImageNet transfer learning with VGG16 substantially
+out-performed CNNs trained from scratch on the small drawing datasets,
+foreshadowing the design choice adopted in the present work.
+
+Several follow-up studies have explored architectural and training
+variations. \citet{khatamino2018deep} used a deeper ResNet50 backbone with
+heavy augmentation. \citet{shaban2020deep} adopted a Stacked AutoEncoder on
+top of pre-extracted features and reported per-task accuracies around
+$80\%$. The Kaggle community contribution
+of~\citet{pradnya2021parkinson} (the predecessor that this dissertation
+explicitly benchmarks against) used a 2-layer CNN trained from scratch
+with simple rescaling and flip augmentation, achieving test accuracy
+around $77\%$ on a 30-image test set --- a number whose binomial
+$95\%$ confidence interval, $[59\%,\,90\%]$, illustrates the difficulty
+of drawing strong conclusions from very small test partitions.
+
+\section{Theoretical Framework}
+\label{sec:lit-theory}
+
+Three theoretical pillars support the methodological choices in this
+dissertation.
+
+\paragraph{(i) Transfer learning.}
+A deep CNN trained on ImageNet learns a hierarchical feature representation
+in which early layers detect generic image primitives (edges, textures,
+colour blobs) while later layers detect progressively more
+task-specific concepts. \citet{yosinski2014transferable} demonstrated
+empirically that the early layers of such networks are remarkably
+\emph{transferable} to unrelated downstream tasks, and that initialising a
+new classification head on top of those frozen features and fine-tuning
+only the head requires orders of magnitude less labelled data than
+training from scratch. This is the foundation of all modern medical-imaging
+classification when only a few hundred labelled images are available
+\citep{shin2016deep, esteva2017dermatologist}.
+
+\paragraph{(ii) The EfficientNet architecture.}
+\citet{tan2019efficientnet} introduced a family of CNN architectures
+(EfficientNet-B0 through B7) generated by a principled
+\emph{compound scaling} of depth, width and input resolution. The
+smallest member, EfficientNetB0, achieves ImageNet top-$1$ accuracy of
+$77.3\%$ with only $5.3$~million parameters and approximately $0.39$~GFLOPs
+per forward pass --- an order of magnitude fewer parameters than ResNet50
+for higher accuracy. This compact size makes EfficientNetB0 particularly
+attractive for medical-imaging fine-tuning, where over-parameterised
+backbones aggressively overfit small datasets.
+
+\paragraph{(iii) Test-time augmentation.}
+\citet{simonyan2014very, krizhevsky2012imagenet} noted that averaging the
+predictions of a CNN over several geometrically transformed versions of
+the input (the so-called \emph{ten-crop} or \emph{flip-and-crop} test) is
+a low-cost form of ensembling that reduces prediction variance and improves
+top-$1$ accuracy. The same principle, scaled down to a four-view
+horizontal/vertical-flip ensemble, is adopted here.
+
+\paragraph{(iv) Grad-CAM interpretability.}
+\citet{selvaraju2017gradcam} introduced Gradient-weighted Class Activation
+Mapping (Grad-CAM), which produces a coarse spatial heat map of which input
+pixels most strongly influence a CNN's classification decision. Grad-CAM
+adds no parameters and is essentially free at inference time, but it
+transforms a black-box CNN into a system whose decisions a clinician can at
+least visually inspect --- an important property in any medical screening
+context.
+
+\section{Research Gaps Identified}
+\label{sec:lit-gaps}
+
+The literature survey above surfaces three gaps that the present work is
+designed to close:
+
+\begin{description}
+    \item[Gap 1: small test sets, unreliable performance estimates.]
+        Most published drawing-based PD detection studies report numbers on
+        test partitions of $30$--$60$ images, which produces wide
+        confidence intervals around the reported accuracy. The present work
+        evaluates on $300$ held-out images, tightening the $95\%$
+        confidence interval substantially and making cross-study comparison
+        more meaningful.
+    \item[Gap 2: single backbone shared across visually distinct tasks.]
+        Spirals and waves carry visually different signatures of motor
+        impairment, yet most published pipelines force one backbone to
+        learn both. The present work decomposes the task into two
+        specialists and shows that this decomposition yields a measurable
+        accuracy gain at no additional parameter cost (each specialist is
+        independent).
+    \item[Gap 3: research artefacts vs.\ deployed systems.]
+        Published pipelines almost always stop at trained weights and
+        accuracy curves. The present work additionally delivers a deployed
+        web application backed by a production WSGI server, a documented
+        REST API, Grad-CAM visualisation and a reproducible report
+        pipeline.
+\end{description}
+
+\section{Summary}
+\label{sec:lit-summary}
+
+The chapter has reviewed the clinical, classical-ML and deep-learning
+literature underlying automated drawing-based Parkinson's screening,
+established the theoretical foundations (transfer learning, EfficientNet,
+test-time augmentation, Grad-CAM) on which the proposed method rests and
+identified the specific research gaps that the rest of the dissertation
+sets out to close. The next chapter formalises the proposed system,
+documents the dataset and the architecture in detail and specifies the
+training and inference protocols used.

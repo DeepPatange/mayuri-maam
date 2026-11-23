@@ -1,0 +1,127 @@
+\chapter{Project Scheduling and Planning}
+\label{cha:planning}
+
+\section{Development Methodology}
+\label{sec:methodology-dev}
+
+The project followed an \emph{iterative and incremental} development model. Each iteration produced a working artefact (a dataset split, a trained model, an API or a user interface) that was evaluated before the next iteration started. This model suits research projects, where the results of one experiment decide the design of the next. For example, the per-type specialist design was introduced only after the joint model of an earlier iteration showed a low specificity.
+
+\section{Phases of the Project}
+\label{sec:phases}
+
+The work was divided across the two dissertation stages of the M.~Tech.\ programme. \textbf{Dissertation-I} covered (1)~problem identification and the literature survey, (2)~study and preparation of the dataset, (3)~reproduction of the simple-CNN baseline as a reference point, (4)~design of the proposed system --- the choice of EfficientNetB0, the classification head and the two-phase schedule --- and (5)~the Dissertation-I report and presentation.
+
+\textbf{Dissertation-II} covered (6)~development of the web application, with the React front-end and the Flask REST API, (7)~the model training iterations, first a joint EfficientNetB0 model and then the per-type specialists with four-view TTA, (8)~integration and deployment, including the Grad-CAM module, specialist routing and the gunicorn production build, (9)~unit, integration, system and performance testing together with the full test-set evaluation and ablations, (10)~preparation of the research paper, and (11)~this final report and presentation.
+
+\section{Gantt Chart}
+\label{sec:gantt}
+
+\Cref{fig:gantt} shows the schedule of the project activities from July 2025 to September 2026.
+
+\begin{figure}[htbp]
+\centering
+\resizebox{0.96\textwidth}{!}{%
+\begin{ganttchart}[
+    hgrid,
+    vgrid={*{1}{dotted}},
+    x unit=0.95cm,
+    y unit chart=0.62cm,
+    y unit title=0.7cm,
+    title height=1,
+    bar height=0.55,
+    bar/.append style={fill=blue!45, draw=blue!60!black},
+    group/.append style={fill=black!70},
+    milestone/.append style={fill=red!70, draw=red!60!black},
+    bar label font=\small,
+    group label font=\small\bfseries,
+    milestone label font=\small\itshape,
+    title label font=\scriptsize,
+  ]{1}{15}
+  \gantttitle{2025}{6} \gantttitle{2026}{9} \\
+  \gantttitle{Jul}{1} \gantttitle{Aug}{1} \gantttitle{Sep}{1} \gantttitle{Oct}{1}
+  \gantttitle{Nov}{1} \gantttitle{Dec}{1} \gantttitle{Jan}{1} \gantttitle{Feb}{1}
+  \gantttitle{Mar}{1} \gantttitle{Apr}{1} \gantttitle{May}{1} \gantttitle{Jun}{1}
+  \gantttitle{Jul}{1} \gantttitle{Aug}{1} \gantttitle{Sep}{1} \\
+  \ganttgroup{Dissertation-I}{1}{6} \\
+  \ganttbar{Literature survey}{1}{3} \\
+  \ganttbar{Dataset study \& preparation}{2}{4} \\
+  \ganttbar{Baseline reproduction}{3}{4} \\
+  \ganttbar{System design}{4}{5} \\
+  \ganttbar{Dissertation-I report}{5}{6} \\
+  \ganttmilestone{Dissertation-I review}{6} \\
+  \ganttgroup{Dissertation-II}{7}{15} \\
+  \ganttbar{Web application (React + Flask)}{7}{8} \\
+  \ganttbar{Joint model training}{8}{9} \\
+  \ganttbar{Per-type specialists + TTA}{9}{10} \\
+  \ganttbar{Integration \& Grad-CAM}{10}{11} \\
+  \ganttbar{Testing \& evaluation}{10}{12} \\
+  \ganttbar{Research paper}{12}{14} \\
+  \ganttbar{Final report (Brown Book)}{14}{15} \\
+  \ganttmilestone{Final submission}{15}
+\end{ganttchart}%
+}
+\caption{Gantt chart of the project activities.}
+\label{fig:gantt}
+\end{figure}
+
+\section{Deliverables}
+\label{sec:deliverables}
+
+\begin{table}[htbp]
+\centering
+\caption{Project deliverables.}
+\label{tab:deliverables}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{>{\raggedright\arraybackslash}p{4.6cm}>{\raggedright\arraybackslash}p{9.4cm}}
+\toprule
+\textbf{Deliverable} & \textbf{Description} \\
+\midrule
+Dataset protocol & \textit{augmented\_hw\_dataset}: $1{,}020$ images, fixed train/validation/test split per drawing type and class. \\
+Training pipeline & \texttt{train\_per\_type.py}: trains both specialists, evaluates them with TTA and writes a metrics JSON file. \\
+Trained models & \texttt{parkinsons\_spiral.h5} and \texttt{parkinsons\_wave.h5} (about 33\,MB each). \\
+Backend & Flask REST API with four endpoints, Grad-CAM module and preprocessing utilities, served by gunicorn. \\
+Front-end & React single-page application with Home, Predict, Model Info and About pages. \\
+Evaluation artefacts & Training logs, confusion matrices, ROC curves, metric tables and figures. \\
+Research paper & IEEE-format paper describing the method and results. \\
+Report & Dissertation-I report and this final Dissertation-II report. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Risk Register}
+\label{sec:risks}
+
+\Cref{tab:risks} lists the main risks identified during planning and the mitigations adopted.
+
+{\small
+\renewcommand{\arraystretch}{1.3}
+\begin{longtable}{>{\raggedright\arraybackslash}p{3.6cm}
+                  >{\centering\arraybackslash}p{1.6cm}
+                  >{\centering\arraybackslash}p{1.6cm}
+                  >{\raggedright\arraybackslash}p{7.0cm}}
+\caption{Risk register.}
+\label{tab:risks} \\
+\toprule
+\textbf{Risk} & \textbf{Likelihood} & \textbf{Impact} & \textbf{Mitigation} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Risk} & \textbf{Likelihood} & \textbf{Impact} & \textbf{Mitigation} \\
+\midrule
+\endhead
+Overfitting on a small dataset & High & High & Pre-trained compact backbone, dropout, batch normalisation, light online augmentation, early stopping, a separate test set. \\
+Catastrophic forgetting during fine-tuning & Medium & High & Two-phase schedule; only the last 30 layers unfrozen; learning rate $10^{-5}$ in Phase~2. \\
+Unreliable evaluation because of a small test set & High & High & 300-image held-out test set; confidence intervals reported. \\
+Leakage between augmented copies & Medium & Medium & Test set kept separate from augmented training/validation data; the effect is analysed and reported honestly. \\
+No GPU available & High & Medium & Choice of EfficientNetB0; CPU training in a few minutes per specialist. \\
+TensorFlow incompatibility with pre-forking web servers & Medium & Medium & gunicorn with one worker and four threads; no \texttt{--preload}. \\
+Wrong drawing type selected by the user & Medium & Medium & Clear drawing-type selector in the UI; drawing-type detection listed as future work. \\
+Misuse as a diagnostic tool & Low & High & Disclaimer in the UI; confidence and heat map shown with every result. \\
+\bottomrule
+\end{longtable}
+}
+
+\section{Cost Estimation}
+\label{sec:cost}
+
+The project used only free and open-source software, a publicly available dataset and a personal laptop, so the direct cost of development was negligible. Deployment on a basic cloud virtual machine or an institutional server would also cost little, because inference runs on a CPU.

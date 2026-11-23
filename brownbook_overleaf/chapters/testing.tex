@@ -1,0 +1,112 @@
+\chapter{Testing}
+\label{cha:testing}
+
+\section{Testing Strategy}
+\label{sec:test-strategy}
+
+The system was tested at four levels. \emph{Unit testing} checked individual functions such as preprocessing, TTA and Grad-CAM. \emph{Integration testing} checked the interaction between the API, the models, the Grad-CAM module and the file system. \emph{System testing} exercised the complete application through its REST interface and user interface, including invalid inputs. \emph{Performance testing} measured model loading time and request latency. Model quality itself, which is a form of acceptance testing, is evaluated on the held-out test set in Chapter~\ref{cha:results}.
+
+The API tests were automated with Flask's built-in test client, which sends real HTTP requests to the application in the same process, with both specialist models loaded. Test images were taken from the held-out test split. All tests were run on the development laptop (CPU only).
+
+\section{Unit Testing}
+\label{sec:unit-tests}
+
+\begin{table}[htbp]
+\centering
+\caption{Unit test cases.}
+\label{tab:unit-tests}
+\renewcommand{\arraystretch}{1.25}
+\small
+\begin{tabular}{>{\raggedright\arraybackslash}p{1.0cm}>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}p{4.2cm}>{\raggedright\arraybackslash}p{3.3cm}>{\centering\arraybackslash}p{0.9cm}}
+\toprule
+\textbf{ID} & \textbf{Unit} & \textbf{Test} & \textbf{Expected result} & \textbf{Status} \\
+\midrule
+UT01 & \texttt{preprocess\_image} & Load a test PNG & Array of shape $(1,224,224,3)$, float32 & Pass \\
+UT02 & \texttt{preprocess\_canvas\_image} & Base64 PNG with data-URL prefix & Prefix stripped, colours inverted to within 1 grey level & Pass \\
+UT03 & \texttt{resolve\_drawing\_type} & ``Wave'', `` spiral '', ``triangle'', empty & wave, spiral, spiral, spiral & Pass \\
+UT04 & \texttt{allowed\_file} & \texttt{a.png}, \texttt{a.JPG}, \texttt{a.txt}, \texttt{noext} & True, True, False, False & Pass \\
+UT05 & \texttt{predict\_with\_tta} & Same image predicted twice & Identical confidence (0.8913 both times) & Pass \\
+UT06 & \texttt{predict\_with\_tta} & Any image & Label valid; confidence in $[0.5,1]$ & Pass \\
+UT07 & \texttt{generate\_grad\_cam} & Wave specialist and test image & PNG file created in \texttt{static/} & Pass \\
+UT08 & \texttt{tta4\_predict} & Full test set of each type & Reproduces the stored metrics (\Cref{tab:headline}) & Pass \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Integration Testing}
+\label{sec:integration-tests}
+
+Integration tests verified that the components work together. On start-up both specialists load and \texttt{/api/health} reports \texttt{["spiral", "wave"]}. A request with \texttt{drawing\_type=wave} is served by the wave specialist and the response echoes the type, while an unknown type falls back to the spiral specialist. To check the canvas path, a PD wave test image was colour-inverted to imitate a canvas drawing and posted to \texttt{/api/predict-canvas}: the result (parkinson, confidence $0.7053$) was identical to that of the original file sent to \texttt{/api/predict}, confirming that the inversion step restores the dataset's colour convention. The heat-map URL returned with a prediction can be fetched from \texttt{/api/static/} and is served as \texttt{image/png}; after the whole run the \texttt{uploads/} folder contained no leftover files, confirming that temporary uploads are deleted; and the production build is served from \texttt{/} with client-side routes such as \texttt{/predict} correctly falling back to \texttt{index.html}.
+
+\section{System Testing}
+\label{sec:system-tests}
+
+\Cref{tab:system-tests} lists the system-level test cases executed against the running API. All 17 automated tests passed.
+
+{\small
+\renewcommand{\arraystretch}{1.25}
+\begin{longtable}{>{\raggedright\arraybackslash}p{1.0cm}>{\raggedright\arraybackslash}p{3.9cm}>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}p{3.6cm}>{\centering\arraybackslash}p{0.9cm}}
+\caption{System test cases and results.}
+\label{tab:system-tests} \\
+\toprule
+\textbf{ID} & \textbf{Scenario} & \textbf{Expected} & \textbf{Observed} & \textbf{Status} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{ID} & \textbf{Scenario} & \textbf{Expected} & \textbf{Observed} & \textbf{Status} \\
+\midrule
+\endhead
+ST01 & \texttt{GET /api/health} & 200, both models loaded & 200, \texttt{["spiral","wave"]} & Pass \\
+ST02 & \texttt{GET /api/model-info} & 200 with metrics JSON & 200, per-type and combined metrics & Pass \\
+ST03 & Upload healthy spiral & 200, valid label and heat map & healthy, 0.7746 & Pass \\
+ST04 & Upload PD spiral & 200, valid label and heat map & parkinson, 0.9504 & Pass \\
+ST05 & Upload healthy wave & 200, valid label and heat map & healthy, 0.5527 & Pass \\
+ST06 & Upload PD wave & 200, valid label and heat map & parkinson, 0.7053 & Pass \\
+ST07 & POST without image & 400 & 400, ``No image file provided.'' & Pass \\
+ST08 & Upload \texttt{.txt} file & 415 & 415, ``Invalid file type\ldots'' & Pass \\
+ST09 & Upload with empty file name & 400 & 400, ``No file selected.'' & Pass \\
+ST10 & Unknown drawing type & Falls back to spiral & 200, \texttt{drawing\_type = spiral} & Pass \\
+ST11 & 12\,MB upload & 413 (limit 10\,MB) & 413 & Pass \\
+ST12 & Canvas drawing (base64) & 200, same result as file & parkinson, 0.7053 (identical) & Pass \\
+ST13 & Canvas request without data & 400 & 400 & Pass \\
+ST14 & Corrupt base64 image & Error JSON, server keeps running & 500 with error message & Pass \\
+ST15 & Repeated identical request & Deterministic output & Identical confidence & Pass \\
+ST16 & Fetch returned heat-map URL & 200, PNG & 200, \texttt{image/png} & Pass \\
+ST17 & Client-side route \texttt{/predict} & SPA served & 200 & Pass \\
+\bottomrule
+\end{longtable}
+}
+
+The user interface was also tested manually in a desktop browser: selecting each drawing type, uploading images by drag-and-drop and by the file dialog, viewing the confidence gauge and heat map, navigating between pages and viewing the model statistics. The error message shown when the server is not running (``Prediction failed. Is the server running?'') was also checked.
+
+Two observations from system testing are worth recording. First, a corrupt canvas payload returns HTTP~500 rather than a client error (4xx); the server handles it safely, but a more specific status code would be better and is noted as a minor improvement. Second, the healthy wave in ST05 was classified correctly but with a low confidence of 0.55, which illustrates why the confidence value is shown to the user rather than only the label.
+
+\section{Performance Testing}
+\label{sec:perf-tests}
+
+\Cref{tab:perf} summarises the performance measurements on the development laptop (CPU only).
+
+\begin{table}[htbp]
+\centering
+\caption{Performance measurements (CPU only).}
+\label{tab:perf}
+\begin{tabular}{lr}
+\toprule
+\textbf{Measurement} & \textbf{Time} \\
+\midrule
+Application start-up (import TensorFlow, load both specialists) & 8.9\,s \\
+Single forward pass (one view) & 0.056\,s \\
+Four-view TTA prediction & 0.223\,s \\
+Grad-CAM computation and overlay & 0.313\,s \\
+End-to-end \texttt{/api/predict} request, mean of 10 warm requests & 0.60\,s \\
+End-to-end request, range (10 warm requests) & 0.55--0.89\,s \\
+First request after start-up (graph warm-up) & about 1.5--1.8\,s \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+A complete prediction, including four forward passes, Grad-CAM and file handling, takes about 0.6 seconds, well within the 3-second requirement (NFR1). TTA multiplies the model inference time by four, but at 0.22 seconds this cost is negligible for an interactive application. The first request after start-up is slower because TensorFlow builds its execution graph; this can be hidden by sending one warm-up request at start-up.
+
+\section{Summary}
+
+All unit, integration and system tests passed, and the measured latency satisfies the performance requirement. The tests confirmed the correct routing to specialists, the equivalence of the file and canvas input paths, safe handling of invalid inputs and the clean-up of temporary files. Two minor improvements were identified: a 4xx status for corrupt canvas data and a warm-up request at start-up.

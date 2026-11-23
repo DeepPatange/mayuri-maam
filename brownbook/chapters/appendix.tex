@@ -1,0 +1,79 @@
+\begin{appendices}
+
+\chapter{Reproducibility and API Reference}
+\label{cha:appendix-repro}
+
+\section{Reproducing the Experiments}
+
+The commands below reproduce the experiments, the figures and the running application from a copy of the project.
+
+\begin{lstlisting}[language=bash, numbers=none, caption={Reproduction steps.}]
+# 1. Python environment (Python 3.9+; TensorFlow 2.16 needs NumPy < 2)
+cd backend && python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt "numpy<2"
+
+# 2. Train both specialists (a few minutes on a laptop CPU)
+python3 model/train_per_type.py | tee ../logs/train_per_type.log
+
+# 3. Regenerate the figures of this report
+cd .. && python3 report/make_figures.py
+
+# 4. Build the front-end and run the application on http://localhost:5001
+cd frontend && npm install && npm run build && cd ../backend
+gunicorn --bind 127.0.0.1:5001 --workers 1 --threads 4 --timeout 180 app:app
+\end{lstlisting}
+
+The random seed is fixed (\texttt{SEED = 42}), so the data order is deterministic. Absolute weights can differ slightly between runs because of non-determinism in multi-threaded CPU kernels, so a retrained model may differ from the reported figures by about one percentage point; evaluating the \emph{saved} models reproduces the reported metrics exactly.
+
+\section{REST API Reference}
+\label{sec:appendix-api}
+
+\Cref{tab:api-spec} specifies the two prediction endpoints. \texttt{/api/health} returns \texttt{\{"status": "ok", "models\_loaded": ["spiral", "wave"]\}} and \texttt{/api/model-info} returns the stored training history (404 if it is missing).
+
+\begin{table}[htbp]
+\centering
+\caption{Specification of the prediction endpoints.}
+\label{tab:api-spec}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{>{\raggedright\arraybackslash}p{2.4cm}>{\raggedright\arraybackslash}p{5.8cm}>{\raggedright\arraybackslash}p{6.3cm}}
+\toprule
+ & \texttt{POST /api/predict} & \texttt{POST /api/predict-canvas} \\
+\midrule
+Content type & \texttt{multipart/form-data} & \texttt{application/json} \\
+Input & \texttt{image}: PNG/JPG/JPEG/BMP/ WEBP, at most 10\,MB; \texttt{drawing\_type}: \texttt{spiral} or \texttt{wave} & \texttt{image\_data}: base64 data URL (white strokes on black, inverted by the server); \texttt{drawing\_type} \\
+Success (200) & \texttt{prediction}, \texttt{confidence}, \texttt{drawing\_type}, \texttt{original\_url}, \texttt{grad\_cam\_url} & same fields \\
+Errors & 400 no file; 413 too large; 415 unsupported type; 500 processing error; 503 model not loaded & 400 missing \texttt{image\_data}; 500 undecodable image; 503 model not loaded \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{lstlisting}[language=bash, numbers=none, caption={Calling the API.}]
+curl http://localhost:5001/api/health
+curl -X POST http://localhost:5001/api/predict \
+     -F "image=@my_wave.png" -F "drawing_type=wave"
+\end{lstlisting}
+
+\chapter{Data Availability}
+\label{cha:appendix-data}
+
+The original \textit{Parkinson's Drawings} dataset analysed in this work (curated by A.~de~Oliveira~Andrade and J.~P.~Folado, NIATS, Federal University of Uberl\^{a}ndia) is publicly available on Kaggle at \url{https://www.kaggle.com/datasets/kmader/parkinsons-drawings}~\citep{andrade2017dataset}. The augmented, pre-split version used for training and evaluation (\textit{augmented\_hw\_dataset}, $1{,}020$ images) is published at \url{https://www.kaggle.com/datasets/YOUR-KAGGLE-USERNAME/parkinsons-drawings-augmented-split}.
+% TODO: replace YOUR-KAGGLE-USERNAME after uploading dataset_release/augmented_hw_dataset.zip
+
+The release archive contains the $1{,}020$ PNG images in \texttt{spiral/} and \texttt{wave/}, each with \texttt{training}, \texttt{validation} and \texttt{testing} folders split into \texttt{healthy} and \texttt{parkinson}; a \texttt{manifest.csv} giving the path, drawing type, split, label and source-drawing identifier of every image; and a \texttt{README.md} describing the split and the reported results. The \texttt{original\_drawing\_id} column makes the structure of the split explicit: per drawing type, 72 original drawings in training, 48 in validation (all also present in training) and 30 in testing, none of which appear elsewhere (\Cref{sec:dataset}).
+
+\chapter{Publication}
+\label{cha:appendix-publication}
+
+The work described in this dissertation has been written up as a research paper:
+
+\begin{quote}
+\raggedright
+M.~Jadhav, B.~Sonawane and S.~Radke, ``EfficientNet-B0 Specialists with Test-Time Augmentation and Grad-CAM for Interpretable Parkinson's Disease Screening from Spiral and Wave Drawings,'' Department of Computer Engineering, Shah \& Anchor Kutchhi Engineering College, Mumbai.
+
+\medskip
+\textbf{Status:} submitted to \textit{Neural Computing and Applications} (Springer Nature). The data availability statement was revised at the request of the editorial office to include the public Kaggle links given in Appendix~\ref{cha:appendix-data}.
+\end{quote}
+
+The paper presents the specialist architecture, the two-phase training schedule, four-view TTA, the test-set results and the Grad-CAM-enabled Flask deployment. The analyses added in this report --- drawing-level evaluation, the TTA ablation, calibration, operating points and the error analysis --- extend the results reported in the paper.
+
+\end{appendices}

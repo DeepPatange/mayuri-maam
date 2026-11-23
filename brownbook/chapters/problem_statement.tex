@@ -1,0 +1,43 @@
+\chapter{Problem Statement and Objectives}
+\label{cha:problem}
+
+\section{Problem Statement}
+\label{sec:problem}
+
+Parkinson's disease is diagnosed clinically, and that diagnosis depends on the availability of a movement-disorder specialist. In large parts of India such specialists are concentrated in cities, so patients elsewhere are assessed late or not at all. The spiral and wave drawing tests are an attractive first-line screen because they need nothing but pen, paper and a camera, but interpreting the drawing still requires trained judgement, which is exactly the resource that is missing.
+
+Automating that interpretation is therefore worthwhile, yet the systems available today are not usable for screening. They are shallow convolutional networks trained from scratch on about a hundred images, which generalise poorly to new patients; they train a single model on spirals and waves together, although the two tasks reveal motor impairment in visually different ways, and report one combined accuracy that hides how well each task actually works; they predict from a single forward pass, so the output changes with the arbitrary orientation in which the drawing was photographed; and they are released as notebooks and weight files, with no interface a clinician could use and no explanation of why a particular drawing was flagged. Published accuracies are also quoted on test sets of about thirty images, which are too small to separate one method from another.
+
+The problem addressed in this dissertation is therefore to build a drawing-based screening system for Parkinson's disease that generalises from a small training set, treats the spiral and the wave as the distinct tasks they are, produces a stable and explainable decision for each drawing, and is delivered as a working application rather than a research artefact --- and to establish its accuracy on a test set large enough for the result to be meaningful.
+
+Formally, let $x \in \mathbb{R}^{224 \times 224 \times 3}$ be an image of a drawing and $d \in \{\text{spiral}, \text{wave}\}$ its type. The task is to learn a function $f_d : x \mapsto \hat{p} \in [0,1]$ estimating the probability that the drawing was made by a person with PD, so that the predicted label $\hat{y} = \mathbb{1}[\hat{p} > 0.5]$ agrees as often as possible with the true label $y \in \{0 = \text{healthy},\, 1 = \text{parkinson}\}$ on drawings never seen in training, and to accompany every prediction with a spatial explanation $L(x) \in \mathbb{R}^{224 \times 224}$ over the input image.
+
+This leads to the research question:
+
+\begin{quote}
+\itshape
+Can a transfer-learning pipeline that uses a compact ImageNet-pre-trained backbone, trains separate specialists for spiral and wave drawings and averages predictions over flipped views improve drawing-based Parkinson's screening over a simple-CNN baseline and over a single joint model, without overfitting the small training set, and can it be delivered as an explainable, deployable application?
+\end{quote}
+
+\section{Objectives}
+\label{sec:objectives}
+
+The dissertation pursues four objectives:
+
+\begin{enumerate}
+    \item To \textbf{prepare} a class-balanced, pre-split and pre-augmented dataset of $1{,}020$ spiral and wave drawings with a fixed train/validation/test partition, so that every experiment is reproducible.
+    \item To \textbf{design and train} two task-specific classifiers, one for spirals and one for waves, built on an ImageNet-pre-trained EfficientNetB0 backbone and a two-phase transfer-learning schedule suited to a small-data regime.
+    \item To \textbf{evaluate} the system on a large held-out test set using accuracy, sensitivity, specificity, F1-score, MCC and ROC-AUC, and to quantify the contribution of task specialisation and test-time augmentation against a joint model and a published baseline.
+    \item To \textbf{deploy} the trained system as an explainable web application with a REST API, returning a prediction, a confidence value and a Grad-CAM heat map for every drawing.
+\end{enumerate}
+
+\section{Assumptions and Constraints}
+\label{sec:assumptions}
+
+\begin{itemize}
+    \item Input images show a single drawing on a light background with dark ink; canvas drawings are colour-inverted to match this convention.
+    \item The drawing type is supplied by the user; the system does not detect it automatically.
+    \item The class labels provided by the original dataset curators are correct.
+    \item Training and inference must run on a consumer laptop without a dedicated GPU.
+    \item The system is a \emph{screening aid}. Its output must always be interpreted by a qualified clinician and never used as a diagnosis on its own. Severity grading, dynamic pen data and differential diagnosis against other movement disorders are outside the present work.
+\end{itemize}

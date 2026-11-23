@@ -1,0 +1,253 @@
+\documentclass[12pt,a4paper]{report}
+% Preamble packages (Brown Book format, SAKEC M.Tech. Dissertation-II)
+
+\usepackage[dvipsnames]{xcolor}
+\usepackage[top=25mm, bottom=22mm, left=30mm, right=25mm]{geometry}
+\usepackage{titlesec}
+\usepackage{graphicx}
+\usepackage{amsmath, amsthm, amsfonts, amssymb}
+% --- Times New Roman (engine-aware) -------------------------------
+\usepackage{etoolbox}
+% compact reference list (entries only; the heading keeps its size)
+\AtBeginEnvironment{thebibliography}{\footnotesize\setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}}
+\usepackage{iftex}
+\ifPDFTeX
+    \usepackage[T1]{fontenc}
+    \usepackage[utf8]{inputenc}
+    \usepackage{mathptmx}
+\else
+    \usepackage{fontspec}
+    \setmainfont{Times New Roman}
+\fi
+% ------------------------------------------------------------------
+\usepackage{microtype} % better line breaking, fewer overfull lines
+\setlength{\emergencystretch}{2.5em}
+% let long code names such as parkinsons\_spiral.h5 break after underscores
+\makeatletter
+\DeclareRobustCommand{\_}{\ifmmode\nfss@text{\textunderscore}\else\textunderscore\allowbreak\fi}
+\makeatother
+\usepackage{multirow}
+\usepackage{setspace}
+\usepackage[nottoc]{tocbibind}
+\usepackage{tocloft}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{url}
+\usepackage{xurl} % allow long URLs to break anywhere
+\usepackage{wrapfig}
+\usepackage[square,numbers,sort&compress]{natbib}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{float}
+\usepackage{comment}
+\usepackage{multicol}
+\usepackage{rotating}
+\usepackage{bm}
+\usepackage[toc,page]{appendix}
+\usepackage{ragged2e}
+\usepackage{anyfontsize}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{longtable}
+\usepackage[english]{babel}
+\usepackage[skip=12pt, indent=0pt]{parskip}
+\usepackage{listings}
+\usepackage[ruled,vlined]{algorithm2e}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning, shapes.geometric, fit, calc, backgrounds}
+\usepackage{pgfgantt}
+\usepackage{hyperref}
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    filecolor=magenta,
+    citecolor=blue,
+    urlcolor=blue,
+}
+\usepackage{cleveref}
+\crefname{algocf}{Algorithm}{Algorithms}
+\Crefname{algocf}{Algorithm}{Algorithms}
+
+% Code listings setup
+\definecolor{codegreen}{rgb}{0,0.5,0}
+\definecolor{codegray}{rgb}{0.5,0.5,0.5}
+\definecolor{codepurple}{rgb}{0.58,0,0.82}
+\definecolor{backcolour}{rgb}{0.96,0.96,0.96}
+\lstdefinestyle{pystyle}{
+    backgroundcolor=\color{backcolour},
+    commentstyle=\color{codegreen}\itshape,
+    keywordstyle=\color{blue!70!black}\bfseries,
+    numberstyle=\tiny\color{codegray},
+    stringstyle=\color{codepurple},
+    basicstyle=\ttfamily\scriptsize,
+    breakatwhitespace=false,
+    breaklines=true,
+    captionpos=b,
+    keepspaces=true,
+    numbers=left,
+    numbersep=5pt,
+    showspaces=false,
+    showstringspaces=false,
+    showtabs=false,
+    tabsize=2,
+    language=Python,
+    frame=single,
+    rulecolor=\color{black!30},
+    columns=fullflexible,
+}
+\lstset{style=pystyle}
+
+% Header and footer
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[R]{\nouppercase{\leftmark}}
+\fancyfoot[L]{\branch}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{1pt}
+\renewcommand{\footrulewidth}{1pt}
+\setlength{\headheight}{15pt}
+\fancypagestyle{plain}{%
+  \fancyhf{}%
+  \fancyfoot[L]{\branch}%
+  \fancyfoot[C]{\thepage}%
+  \renewcommand{\headrulewidth}{0pt}%
+  \renewcommand{\footrulewidth}{1pt}%
+}
+
+% Custom commands
+\newcommand{\dedicationNamea}{Chandarkala}
+\newcommand{\dedicationNameb}{Abu}
+
+% Global definitions
+\def\mytitle{Parkinson's Disease Detection from Hand-Drawn Spirals and Waves using Deep Learning}
+\def\myname{Mayuri Jadhav}
+\def\myrollno{124MTCM1003}
+\def\mydegree{MASTER OF TECHNOLOGY}
+\def\branch{Computer Engineering}
+\def\mysupervisor{Dr. Bhakti Sonawane}
+\def\mycosupervisor{Dr. Shashikant Radke}
+\def\mydep{Department of Computer Engineering}
+\def\mydegreedate{2025-2026}
+\newcommand{\mydate}{\ldots\ldots\ldots\ldots\ldots}
+
+% College header used on the certificate pages
+\newcommand{\collegeheader}{%
+  \IfFileExists{images/Final_AwardCollege_Header.png}{%
+    \noindent\includegraphics[width=15cm, height=3.2cm]{images/Final_AwardCollege_Header.png}%
+  }{%
+    \noindent
+    \begin{minipage}[c]{25mm}\includegraphics[width=23mm]{images/SAKEC_logo.png}\end{minipage}\hfill
+    \begin{minipage}[c]{0.78\textwidth}\centering
+      {\bf \large Shah \& Anchor Kutchhi Engineering College}\\
+      (An Autonomous Institute Affiliated to University of Mumbai)\\
+      {\bf \small Mumbai-400 088, MAHARASHTRA (India)}
+    \end{minipage}%
+  }%
+}
+
+% Chapter and section formatting
+\titleformat{\chapter}[display]
+  {\normalfont\huge\bfseries\centering}{\centering\chaptertitlename\ \thechapter}{15pt}{\Huge}
+\titlespacing*{\chapter}{0pt}{10pt}{16pt}
+
+\titleformat{\section}
+   {\fontsize{16pt}{16pt}\bfseries}{\thesection}{1em}{}
+\titlespacing*{\section}{0pt}{14pt}{8pt}
+
+\titleformat{\subsection}
+   {\fontsize{14pt}{14pt}\bfseries}{\thesubsection}{1em}{}
+\titlespacing*{\subsection}{0pt}{12pt}{6pt}
+
+\titleformat{\subsubsection}
+   {\fontsize{12pt}{12pt}\bfseries}{\thesubsubsection}{1em}{}
+\titlespacing*{\subsubsection}{0pt}{12pt}{6pt}
+\setcounter{secnumdepth}{2}
+
+% Table of Contents customisation
+\addto\captionsenglish{%
+  \renewcommand{\contentsname}{Table of Contents}%
+  \renewcommand{\bibname}{References}%
+}
+\setlength{\cftbeforechapskip}{6pt}
+\renewcommand{\cftchapaftersnum}{.}
+\renewcommand{\cftchapleader}{\cftdotfill{\cftdotsep}}
+\renewcommand{\cftchapfont}{\bfseries}
+\renewcommand{\cfttoctitlefont}{\fontsize{18pt}{18pt}\bfseries}
+\setlength{\cftbeforetoctitleskip}{0pt}
+\setlength{\cftaftertoctitleskip}{12pt}
+\renewcommand{\cftloftitlefont}{\fontsize{18pt}{18pt}\bfseries}
+\setlength{\cftbeforeloftitleskip}{20pt}
+\setlength{\cftafterloftitleskip}{20pt}
+\renewcommand{\cftlottitlefont}{\fontsize{18pt}{18pt}\bfseries}
+\setlength{\cftbeforelottitleskip}{20pt}
+\setlength{\cftafterlottitleskip}{20pt}
+\renewcommand{\cftfigpresnum}{Figure\ }
+\setlength{\cftfignumwidth}{5.5em}
+\renewcommand{\cfttabpresnum}{Table\ }
+\setlength{\cfttabnumwidth}{5em}
+
+\setlist[itemize]{noitemsep, topsep=0pt}
+\setlist[enumerate]{noitemsep, topsep=0pt}
+
+\onehalfspacing
+
+\begin{document}
+
+\baselineskip=18pt plus1pt
+\setcounter{secnumdepth}{3}
+\setcounter{tocdepth}{2}
+\pagenumbering{roman}
+
+% Temporarily disable parskip for front matter
+\newlength{\savedparskip}
+\setlength{\savedparskip}{\parskip}
+\setlength{\parskip}{0pt}
+
+% Front matter
+\include{./front_matter/title_page}
+\addcontentsline{toc}{section}{Certificate}
+\include{./front_matter/certificate}
+\addcontentsline{toc}{section}{Candidate's Declaration}
+\include{./front_matter/candidates_declaration}
+\addcontentsline{toc}{section}{Certificate of Plagiarism Check}
+\include{./front_matter/Certificate_of_Plag_Check}
+\addcontentsline{toc}{section}{Acknowledgements}
+\include{./front_matter/acknowledgements}
+\addcontentsline{toc}{section}{Abstract}
+\include{./front_matter/abstract}
+
+\tableofcontents
+\listoffigures
+\listoftables
+\include{./front_matter/abbreviations}
+
+% Increase font size for main content
+\fontsize{13}{17}\selectfont
+\captionsetup{font={normalsize, stretch=1.25}}
+
+% Restore parskip for main content
+\setlength{\parskip}{\savedparskip}
+
+% Main matter
+\clearpage
+\pagenumbering{arabic}
+\justifying
+\include{./chapters/introduction}
+\include{./chapters/literature_review}
+\include{./chapters/problem_statement}
+\include{./chapters/project_planning}
+\include{./chapters/proposed_system}
+\include{./chapters/implementation}
+\include{./chapters/testing}
+\include{./chapters/results_and_discussions}
+\include{./chapters/conclusions}
+
+% Revert font size for bibliography
+\fontsize{12}{14.4}\selectfont
+
+% Bibliography (tocbibind adds it to the Table of Contents)
+\bibliographystyle{unsrtnat}
+\bibliography{references}
+
+\include{./chapters/appendix}
+\end{document}

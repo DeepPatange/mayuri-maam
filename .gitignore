@@ -10,3 +10,24 @@ drawings/
 __pycache__/
 *.h5
 *.keras
+
+# Dataset (211 MB) - lives on Kaggle as a private dataset, see mtech_report section 3.2.1
+augmented_hw_dataset/
+
+# Scratch / extraction dirs
+_unpack/
+
+# Runtime output of the Flask app
+backend/uploads/
+backend/static/gradcam_*.png
+backend/static/original_*.png
+
+# LaTeX build artefacts
+*.aux
+*.toc
+*.lof
+*.lot
+*.out
+*.bbl
+*.blg
+*.synctex.gz

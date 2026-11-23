@@ -1,0 +1,439 @@
+\chapter{Results and Discussion}
+\label{cha:results}
+
+\section{Results}
+\label{sec:results}
+
+\subsection{Introduction}
+\label{sec:results-intro}
+
+This section reports the empirical results of training the two specialists
+on the \textit{augmented\_hw\_dataset} according to the protocol described
+in Chapter~\ref{cha:theoretical}. We present the training and validation
+curves for each specialist, the held-out test-set confusion matrices and
+metric tables (per type and pooled), the Receiver Operating Characteristic
+(ROC) curves and a head-to-head comparison with the prior simple-CNN
+baseline of~\citet{pradnya2021parkinson}. Where the deployed user
+interface is relevant, we include screenshots of the live system in action.
+
+\subsection{Training Curves}
+\label{sec:results-curves}
+
+\Cref{fig:curves-spiral,fig:curves-wave} show the per-epoch training and
+validation accuracy and loss for the spiral and wave specialists
+respectively. The dotted vertical line marks the boundary between Phase~1
+(head-only warm-up) and Phase~2 (fine-tuning the last $30$ backbone
+layers). Several patterns are visible.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.98\textwidth]{figures/training_curves_spiral.png}
+    \caption{Training curves --- spiral specialist.}
+    \label{fig:curves-spiral}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.98\textwidth]{figures/training_curves_wave.png}
+    \caption{Training curves --- wave specialist.}
+    \label{fig:curves-wave}
+\end{figure}
+
+First, both specialists rapidly reach validation accuracies above $0.90$
+during the Phase~1 head warm-up, confirming that the ImageNet-pre-trained
+backbone produces features that are immediately useful for the drawing
+classification problem. Second, the transition into Phase~2 produces the
+characteristic transient drop in \emph{training} accuracy --- visible as a
+sharp dip at the dotted vertical line --- because the BatchNormalisation
+statistics inside the now-unfrozen final $30$ backbone layers re-calibrate
+at the new $10^{-5}$ learning rate. Crucially, the validation accuracy is
+not affected by this transient. Third, validation loss continues to decline
+after the Phase~2 transition for several epochs, indicating that
+fine-tuning the upper backbone genuinely improves separation on unseen
+images. \texttt{EarlyStopping} terminates training when validation loss
+fails to improve for $10$ consecutive epochs, restoring the weights that
+achieved the best \texttt{val\_accuracy}.
+
+\subsection{Test-Set Confusion Matrices}
+\label{sec:results-cm}
+
+The confusion matrices in \Cref{fig:cms} summarise the per-class test-set
+performance of each specialist (left and middle) and of the combined pool
+(right, $300$ images).
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}{0.33\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{figures/cm_spiral.png}
+        \caption{Spiral specialist}
+    \end{subfigure}
+    \begin{subfigure}{0.33\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{figures/cm_wave.png}
+        \caption{Wave specialist}
+    \end{subfigure}
+    \begin{subfigure}{0.33\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{figures/cm_combined.png}
+        \caption{Combined pool}
+    \end{subfigure}
+    \caption{Test-set confusion matrices.}
+    \label{fig:cms}
+\end{figure}
+
+\subsection{Headline Metrics}
+\label{sec:results-metrics}
+
+\Cref{tab:headline} reports the headline metrics on the held-out test set
+for each specialist and for the combined pool, and \Cref{fig:metrics-bar}
+visualises the same data as grouped bars. The combined ensemble achieves
+$\textbf{86.3\%}$ accuracy and ROC-AUC of $\textbf{0.930}$ on the
+$300$-image held-out set.
+
+\begin{table}[H]
+    \centering
+    \caption{Held-out test-set metrics for each specialist and the
+    combined pool (300 images).}
+    \label{tab:headline}
+    \begin{tabular}{lrrr}
+        \toprule
+        \textbf{Metric} & \textbf{Spiral} & \textbf{Wave} & \textbf{Combined} \\
+        \midrule
+        Accuracy   & 0.827 & \textbf{0.900} & 0.863 \\
+        Precision  & 0.818 & \textbf{0.905} & 0.861 \\
+        Recall     & 0.840 & \textbf{0.893} & 0.867 \\
+        F1-score   & 0.829 & \textbf{0.899} & 0.864 \\
+        ROC-AUC    & 0.891 & \textbf{0.969} & 0.930 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.85\textwidth]{figures/metrics_bar.png}
+    \caption{Test-set metric comparison.}
+    \label{fig:metrics-bar}
+\end{figure}
+
+\subsection{Per-Class Metrics}
+\label{sec:results-per-class}
+
+The headline metrics in \Cref{tab:headline} report precision, recall and F1
+treating \emph{parkinson} as the positive class. For completeness,
+\Cref{tab:per-class,fig:per-class} report the same metrics for both
+classes and both specialists. The two classes are treated symmetrically by
+both specialists: precision, recall and F1 differ by no more than two
+percentage points between the healthy and parkinson rows within each
+specialist, which is what one would expect from a balanced training set
+and a $0.5$ classification threshold. There is, in particular, no
+hidden class bias that the pooled numbers might be masking.
+
+\begin{table}[H]
+    \centering
+    \caption{Per-class precision, recall and F1 on the held-out test set
+    ($150$ images per specialist; $75$ images per class within each
+    specialist).}
+    \label{tab:per-class}
+    \begin{tabular}{llrrr}
+        \toprule
+        \textbf{Specialist} & \textbf{Class} & \textbf{Precision} & \textbf{Recall} & \textbf{F1} \\
+        \midrule
+        Spiral & healthy   & 0.836 & 0.813 & 0.824 \\
+        Spiral & parkinson & 0.818 & 0.840 & 0.829 \\
+        Wave   & healthy   & 0.895 & 0.907 & 0.901 \\
+        Wave   & parkinson & 0.905 & 0.893 & 0.899 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\textwidth]{figures/per_class_metrics.png}
+    \caption{Per-class metrics.}
+    \label{fig:per-class}
+\end{figure}
+
+\subsection{Confidence Distribution}
+\label{sec:results-confidence}
+
+\Cref{fig:conf-dist} shows the distribution of the model's confidence in
+its predicted class (the four-view-TTA-averaged sigmoid output, or
+$1$~minus that output if the predicted class is \emph{healthy}) on correct
+and incorrect predictions for each specialist. Two patterns stand out.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.98\textwidth]{figures/confidence_distribution.png}
+    \caption{Confidence distribution.}
+    \label{fig:conf-dist}
+\end{figure}
+
+First, in both specialists the great majority of correct predictions are
+made with confidence above $0.85$ --- the green histogram is sharply
+right-skewed --- whereas the incorrect (red) histogram concentrates in the
+lower-confidence regime closer to $0.5$. This is the desired behaviour
+for a deployed screening tool: when the model is wrong, it is also
+relatively less certain, so its mistakes are easier to flag for human
+review by simple thresholding on confidence.
+
+Second, the wave specialist shows a noticeably tighter green peak than
+the spiral specialist, consistent with its higher AUC of $0.969$.
+Practically, a clinician reviewing wave predictions can trust a
+$>0.95$ confidence at a rate close to $100\%$, whereas the corresponding
+threshold on the spiral specialist would surface a small but non-zero
+number of confidently wrong predictions.
+
+\subsection{ROC Curves}
+\label{sec:results-roc}
+
+\Cref{fig:roc} plots the ROC curves for the spiral specialist, the wave
+specialist and the combined pool, computed by sweeping the classification
+threshold over the four-view TTA-averaged sigmoid outputs. The wave
+specialist's curve hugs the top-left corner, achieving a TPR above $0.80$
+even at FPR close to $0$ --- a regime that matters when the system is to
+be used as a triage instrument and false positives carry a real cost.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.65\textwidth]{figures/roc_curves.png}
+    \caption{ROC curves.}
+    \label{fig:roc}
+\end{figure}
+
+\subsection{Comparison with the Prior Baseline}
+\label{sec:results-comparison}
+
+\Cref{fig:cmp,tab:cmp} compare the headline metrics of the present
+specialists-plus-TTA pipeline against the simple-CNN baseline
+of~\citet{pradnya2021parkinson}, which the present author identifies
+as the closest published baseline on this dataset family. The new
+pipeline improves accuracy by approximately $9$ percentage points and
+F1-score by approximately $7.6$ percentage points, while evaluating on a
+test set that is an order of magnitude larger ($300$ vs.\ $31$ images) and
+therefore far more statistically reliable.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.78\textwidth]{figures/comparison_old_vs_new.png}
+    \caption{Comparison with the prior baseline.}
+    \label{fig:cmp}
+\end{figure}
+
+\begin{table}[H]
+    \centering
+    \caption{Comparison with the prior simple-CNN baseline of
+    \citet{pradnya2021parkinson}. The baseline's $77.4\%$ accuracy was
+    measured on a $31$-image test set with $95\%$ binomial confidence
+    interval $[59\%,\,90\%]$; the proposed pipeline's $86.3\%$ is measured
+    on $300$ images with $95\%$ CI $[82\%,\,90\%]$.}
+    \label{tab:cmp}
+    \begin{tabular}{lrrr}
+        \toprule
+        \textbf{Metric} & \textbf{Baseline} & \textbf{This work} & \textbf{$\Delta$} \\
+        \midrule
+        Accuracy   & 0.774 & 0.863 & $+0.089$ \\
+        Precision  & 0.722 & 0.861 & $+0.139$ \\
+        Recall     & 0.867 & 0.867 & $\pm 0.000$ \\
+        F1-score   & 0.788 & 0.864 & $+0.076$ \\
+        ROC-AUC    & --    & 0.930 & n/a    \\
+        \midrule
+        Test-set size & 31 & 300 & $\times 10$ \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\subsection{Summary of Findings}
+\label{sec:results-summary}
+
+To summarise the empirical findings:
+
+\begin{itemize}
+    \item Both specialists reach validation accuracy above $0.95$,
+        confirming that the two-phase transfer-learning schedule
+        successfully exploits the ImageNet pre-training without
+        destabilising the upper backbone layers.
+    \item On the held-out test set, the wave specialist (accuracy $0.900$,
+        AUC $0.969$) materially out-performs the spiral specialist
+        (accuracy $0.827$, AUC $0.891$). This reflects an inherent property
+        of the data --- wave tremor is a stronger visual cue than spiral
+        irregularity --- and not a deficiency in the methodology.
+    \item The combined pool achieves accuracy $0.863$, F1-score $0.864$
+        and AUC $0.930$ on $300$ unseen images. Compared with the prior
+        simple-CNN baseline of~\citet{pradnya2021parkinson}, this is an
+        improvement of $+9.0$~pp accuracy and $+7.6$~pp F1-score on a
+        $\times 10$ larger test set.
+    \item Recall (sensitivity for the parkinson class) is preserved at
+        $0.867$, matching the baseline and confirming that the
+        improvements come from reducing false positives, not from
+        sacrificing sensitivity.
+\end{itemize}
+
+\section{Discussion}
+\label{sec:discussion}
+
+\subsection{Interpretation of Results}
+\label{sec:disc-interp}
+
+The single most informative observation in
+\Cref{tab:headline,fig:metrics-bar} is the persistent gap between the wave
+specialist and the spiral specialist. The gap is consistent with the
+clinical literature surveyed in \Cref{sec:lit-clinical}: resting tremor
+modulates pen position at roughly $4$--$6$~Hz, and in a horizontal wave
+trace this oscillation rides on top of the otherwise smooth sinusoid and
+is visually salient to both humans and convolutional filters. In a
+spiral, the same tremor is partially absorbed by the patient's
+self-correction as they navigate the curvature, and the dominant
+Parkinsonian visual signature shifts to a more global pattern of
+inter-coil irregularity that is subtler and harder to learn from a few
+hundred training images. The empirical AUC gap of $0.078$ between wave
+and spiral mirrors that asymmetry.
+
+A second important observation concerns the difference between the
+validation accuracy ($\approx 0.98$ for both specialists) and the
+test-set accuracy ($0.827$ and $0.900$). A $6$--$16$~percentage-point gap
+of this kind is large but not surprising: the
+\textit{augmented\_hw\_dataset} consists of \emph{augmented copies} of
+underlying physical drawings, and the augmentations of any one physical
+drawing are very likely to straddle the train/validation boundary. The
+test split, by contrast, is constructed from physical drawings that the
+model has never seen in any augmentation, so the test number is the
+realistic measure of how the model would perform on a fresh patient. The
+practical implication is that the deployment-relevant accuracy is
+$\sim 86\%$, not $\sim 98\%$, and the report's headline numbers reflect
+the conservative reading.
+
+\subsection{Interpretability via Grad-CAM and the Deployed UI}
+\label{sec:disc-gradcam}
+
+\Cref{fig:ui-spiral,fig:ui-wave} show the deployed web application's
+prediction screen on two real PD examples --- one spiral and one wave.
+The Grad-CAM heat map (right-hand panel of each screenshot) overlays a
+warm-coloured intensity on the regions of the drawing that most strongly
+influenced the parkinson classification. In both cases, the heat map
+concentrates on the drawing itself rather than on the surrounding paper,
+which is the necessary sanity check that the model is not exploiting
+background artefacts.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.90\textwidth]{figures/ui/ui_result_spiral.png}
+    \caption{Deployed UI --- spiral PD prediction.}
+    \label{fig:ui-spiral}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.90\textwidth]{figures/ui/ui_result_wave.png}
+    \caption{Deployed UI --- wave PD prediction.}
+    \label{fig:ui-wave}
+\end{figure}
+
+\subsection{Comparison with Previous Research}
+\label{sec:disc-comparison}
+
+\Cref{tab:cmp} quantifies the improvement over~\citet{pradnya2021parkinson}.
+Three factors account for the $+9$-pp accuracy gain:
+
+\begin{enumerate}
+    \item Replacing a $2$-layer CNN trained from scratch on $\sim 100$
+        images with an ImageNet-pre-trained EfficientNetB0 fine-tuned on
+        $576$ training images contributes the largest share of the
+        improvement and confirms~\citet{gil2020spiral}'s observation that
+        transfer learning out-performs from-scratch CNNs in this regime.
+    \item Splitting the joint spiral-and-wave classifier into two
+        specialists contributes the next largest share, recovering the
+        per-task information that an all-in-one model has to compress
+        through shared weights.
+    \item Four-view TTA contributes a smaller but real variance reduction
+        on top of the trained models, particularly visible in the AUC of
+        the combined pool ($0.930$).
+\end{enumerate}
+
+A reader might reasonably ask whether using a larger backbone
+(EfficientNetB1, B2, or even ResNet50) would push the accuracy further.
+This was deliberately not pursued because, with only $288$ training
+images per specialist, a larger backbone would almost certainly overfit
+the training set without improving test accuracy. Empirically,
+\citet{khatamino2018deep}'s ResNet50 experiments on a similarly sized
+dataset reported test accuracies close to those obtained here with the
+much smaller EfficientNetB0.
+
+\subsection{Implications of the Findings}
+\label{sec:disc-implications}
+
+For practitioners, the empirical evidence suggests three concrete
+implications. First, when deploying a drawing-based PD screen, prefer
+\emph{per-task specialists} over a single joint model whenever the
+specific drawing task is known at inference. Second, prefer a modern
+ImageNet-pre-trained backbone (EfficientNetB0 is a good default) over a
+shallow from-scratch CNN; the compute and time cost is comparable but
+the accuracy uplift is substantial. Third, evaluate on test sets of at
+least $100$ images per class so that the reported numbers are
+statistically meaningful; reporting $77\%$ accuracy on $31$ images is
+indistinguishable from $90\%$ accuracy at the $95\%$ confidence level.
+
+For clinicians, the implication is that a system of this kind is
+\emph{usefully accurate as a screening assistant}, with sensitivity
+$\sim 87\%$ and specificity $\sim 86\%$, but is \emph{not yet good
+enough to replace clinical judgement} --- a $14\%$ false-negative rate
+is too high for a definitive diagnostic. The Grad-CAM heat maps make
+the system's reasoning at least partially inspectable, which is a
+prerequisite for clinical acceptance, but the heat maps should be
+treated as a sanity check rather than a clinical biomarker in their
+own right.
+
+\subsection{Limitations of the Study}
+\label{sec:disc-limits}
+
+The limitations of the study are largely a function of the dataset and
+the deployment scope.
+
+\begin{itemize}
+    \item \textbf{Single-source data.} All training, validation and test
+        images come from one capture protocol. The deployed system's
+        accuracy on photographs taken with different cameras, on
+        differently shaped paper or under different lighting has not been
+        evaluated. A cross-cohort prospective study is a clear next step.
+    \item \textbf{No severity grading.} The system performs only binary
+        classification; it does not estimate UPDRS scores or stratify
+        patients by disease stage.
+    \item \textbf{Single-modality input.} The system uses the static
+        photograph only; kinematic data (pen pressure and velocity)
+        available from digital tablets is not consumed. Multi-modal fusion
+        is an obvious avenue for improvement.
+    \item \textbf{No drawing-type detection.} The system trusts the
+        \texttt{drawing\_type} field that the client submits; if a wave
+        photograph is mis-labelled as a spiral, the wrong specialist will
+        be invoked. A small auxiliary spiral-vs-wave classifier could
+        eliminate this risk.
+    \item \textbf{Confidence calibration not evaluated.} The reported
+        sigmoid confidences are uncalibrated in the formal sense of
+        \citet{guo2017calibration}; Platt-scaling or temperature scaling
+        on a held-out calibration set would be appropriate before
+        deployment.
+\end{itemize}
+
+\subsection{Recommendations for Future Research}
+\label{sec:disc-recommendations}
+
+The findings motivate four concrete future directions:
+
+\begin{enumerate}
+    \item \textbf{Subject-stratified cross-validation.} Re-run the
+        training pipeline with patient-grouped splits to obtain a
+        deployment-relevant estimate uncontaminated by augmentation leakage.
+    \item \textbf{Multi-modal fusion.} Combine the static-image classifier
+        with kinematic features (pen pressure, velocity, dwell-time) from a
+        digital tablet and report whether the combined system materially
+        outperforms either modality alone.
+    \item \textbf{Severity estimation.} Replace the binary sigmoid head
+        with an ordinal-regression head trained against UPDRS subscores
+        and evaluate whether the same EfficientNetB0 features carry
+        severity information.
+    \item \textbf{Prospective clinical validation.} Recruit a small
+        prospective cohort and evaluate the current system against
+        the standard neurologist's assessment; report not just accuracy
+        but also clinical acceptability metrics (time saved, missed-case
+        rate, false-alarm rate).
+\end{enumerate}

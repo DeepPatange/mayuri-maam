@@ -1,0 +1,8 @@
+{
+  "title": "Parkinsons Drawings Augmented Split",
+  "subtitle": "Pre-split, augmented spiral and wave drawings (healthy vs Parkinson's)",
+  "id": "YOUR-KAGGLE-USERNAME/parkinsons-drawings-augmented-split",
+  "licenses": [{"name": "other"}],
+  "keywords": ["health", "image", "deep learning", "classification"],
+  "description": "Exact pre-split, pre-augmented image set (1,020 PNG images: spiral and wave drawings, healthy and Parkinson's, balanced) used in 'EfficientNet-B0 Specialists with Test-Time Augmentation and Grad-CAM for Interpretable Parkinson's Disease Screening from Spiral and Wave Drawings'. Derived from the Parkinson's Drawings dataset by A. de Oliveira Andrade and J. P. Folado (NIATS, Federal University of Uberlandia): https://www.kaggle.com/datasets/kmader/parkinsons-drawings. See README.md and manifest.csv for the split and the original drawing of each image."
+}

@@ -1,0 +1,65 @@
+\chapter{Introduction}
+\label{cha:intro}
+
+\section{Background}
+\label{sec:background}
+
+Parkinson's disease (PD) is the second most common neurodegenerative disorder after Alzheimer's disease. More than ten million people live with it worldwide, and its prevalence is growing faster than that of any other neurological condition~\citep{poewe2017parkinson, dorsey2018global}. PD is caused by the progressive loss of dopamine-producing neurons in the \emph{substantia nigra}; because the basal ganglia use dopamine to produce smooth, purposeful movement, that loss disrupts motor control. The clinical picture is dominated by four \emph{cardinal motor signs}, summarised by the acronym TRAP (\Cref{fig:trap}): resting \textbf{T}remor (typically $4$--$6$~Hz), \textbf{R}igidity, \textbf{A}kinesia or bradykinesia, and \textbf{P}ostural instability~\citep{jankovic2008pd}.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.62\textwidth]{figures/trap_symptoms.jpg}
+    \caption{Cardinal motor symptoms of Parkinson's disease (TRAP: Tremor, Rigidity, Akinesia, Postural instability).}
+    \label{fig:trap}
+\end{figure}
+
+Non-motor symptoms such as REM-sleep behaviour disorder, loss of smell and depression often appear years earlier, but they are too unspecific to point to PD on their own, and by the time the motor signs are obvious a large fraction of the dopaminergic neurons is already lost~\citep{poewe2017parkinson}. There is no cure, yet early diagnosis materially improves quality of life: dopaminergic medication works best in the early stages, physiotherapy preserves motor function, and patients and families can plan ahead.
+
+PD is nevertheless often misdiagnosed or diagnosed late. \citet{rizzo2016accuracy} found in a meta-analysis that the pooled accuracy of clinical diagnosis is only about $80\%$, and lower still for non-specialists and in early disease. The standard rating instrument, the MDS-UPDRS~\citep{goetz2008mds}, depends on the judgement of a trained examiner, with well-documented inter-rater variability. In India most neurologists practise in large cities, so patients in smaller towns and rural areas often have no access to a movement-disorder specialist, which makes diagnostic delay both a clinical and a public-health problem.
+
+\section{Drawing Tests as a Window on Motor Control}
+\label{sec:drawing-tests}
+
+Handwriting is among the most complex fine-motor skills people perform, and PD affects it early. The best-known sign is \emph{micrographia}, the progressive shrinking of handwriting~\citep{mclennan1972micrographia}, which \citet{letanneux2014micrographia} broadened to \emph{PD dysgraphia}, covering changes in fluency, speed and pressure as well. Two drawing tasks have become standard screening instruments. In the \textbf{Archimedean spiral} the patient traces a spiral winding outwards from the centre, which tests rotational motor control: tremor appears as a high-frequency ripple on the curve and rigidity as uneven spacing between turns. In the \textbf{sinusoidal wave} the patient draws a continuous horizontal wave, which tests continuous lateral movement: tremor appears as jitter along the trace and bradykinesia as decreasing amplitude and irregular peaks.
+
+\citet{zham2017distinguishing} showed that pen speed and pressure recorded while sketching a spiral correlate with disease severity, and \citet{drotar2016evaluation} that combining features from several handwriting tasks improves separation between patients and controls. Crucially for this work, later studies showed that the \emph{static image} of a completed drawing, with no timing or pressure data at all, still carries enough visual information for a convolutional neural network (CNN) to tell the two groups apart~\citep{pereira2016convolutional, gil2020spiral}. Such a photograph can be taken with any mobile phone, which makes the modality extremely cheap to deploy.
+
+\section{Deep Learning for Medical Image Analysis}
+\label{sec:dl-intro}
+
+CNNs learn a hierarchy of image features directly from data, from edges and textures in early layers to complex shapes in deeper ones, and given enough data they have matched specialist-level performance in tasks such as skin-cancer classification~\citep{esteva2017dermatologist} and detection of diabetic retinopathy~\citep{gulshan2016retinopathy}. The obstacle in most medical problems is that labelled datasets are small. \emph{Transfer learning} answers it: a network is first trained on a large generic dataset such as ImageNet~\citep{deng2009imagenet} and its features are then re-used and fine-tuned for the small target task~\citep{yosinski2014transferable, shin2016deep}. This dissertation applies transfer learning with a compact modern backbone, EfficientNetB0~\citep{tan2019efficientnet}. Medical systems must also be \emph{explainable}, since a clinician is unlikely to trust a bare probability; Grad-CAM~\citep{selvaraju2017gradcam} produces a heat map of the regions that influenced a decision and is used here to make every prediction inspectable.
+
+\section{Motivation and Problem in Brief}
+\label{sec:motivation}
+
+Four observations motivate this work. Specialist neurological assessment is scarce outside large cities, so a tool that a community health worker or a general practitioner can operate could send suspected cases to a neurologist sooner. The spiral and wave tests cost nothing beyond pen and paper, needing no sensors, tablets or imaging hardware. The publicly available implementations for this dataset family are shallow CNNs trained from scratch on about a hundred images and evaluated on roughly thirty, which makes their reported numbers statistically unreliable. And most published studies stop at a trained model and an accuracy figure, whereas a usable tool also needs an interface, an API, explanations and an honest account of its limits.
+
+The problem addressed here is therefore the binary classification of a single image of a hand-drawn spiral or wave as \emph{healthy} or \emph{parkinson}, together with the design and deployment of a web-based system that makes the classifier usable, explainable and reproducible. Chapter~\ref{cha:problem} states it in full.
+
+\section{Proposed Approach and Contributions}
+\label{sec:approach-glance}
+
+The proposed system rests on three design decisions: \textbf{task-specific specialists}, two separate EfficientNetB0 classifiers routed by a \texttt{drawing\_type} field instead of one joint model; \textbf{two-phase transfer learning}, training the new head with the backbone frozen before fine-tuning its last 30 layers at a very low learning rate; and \textbf{robust, explainable inference}, averaging predictions over four flipped views and attaching a Grad-CAM heat map to every result. The trained models are served by a Flask REST API behind a React interface, with an additional endpoint that accepts drawings captured on a touch-screen canvas.
+
+The main contributions are:
+
+\begin{enumerate}
+    \item A reproducible, class-balanced, pre-split dataset protocol of $1{,}020$ spiral and wave images with a held-out test set of 300 images.
+    \item A per-drawing-type specialist architecture trained with a two-phase transfer-learning schedule, reaching $86.3\%$ accuracy and $0.930$ ROC-AUC on that test set.
+    \item Ablations showing that specialisation adds $5.6$ percentage points of accuracy and $11.3$ points of specificity over a joint model, and that four-view augmentation adds a further $2.3$ points.
+    \item An evaluation that goes beyond accuracy --- sensitivity, specificity, MCC, calibration, operating points and a drawing-level analysis with realistic confidence intervals.
+    \item A deployed full-stack application with a documented REST API and Grad-CAM explanations, together with a research paper based on this work (Appendix~\ref{cha:appendix-publication}).
+\end{enumerate}
+
+\section{Organisation of the Report}
+\label{sec:structure}
+
+The rest of this report is organised as follows.
+\textbf{Chapter~\ref{cha:litreview}} surveys the clinical, classical machine-learning and deep-learning literature on drawing-based PD detection and identifies the research gaps.
+\textbf{Chapter~\ref{cha:problem}} states the problem and the objectives.
+\textbf{Chapter~\ref{cha:planning}} describes the project plan, the Gantt chart, the deliverables and the risk register.
+\textbf{Chapter~\ref{cha:proposed}} presents the proposed system: feasibility, architecture, requirements, design diagrams, the model and the algorithms.
+\textbf{Chapter~\ref{cha:implementation}} describes the implementation of each module.
+\textbf{Chapter~\ref{cha:testing}} documents the testing strategy and test cases.
+\textbf{Chapter~\ref{cha:results}} reports and discusses the experimental results.
+\textbf{Chapter~\ref{cha:conclusion}} concludes and outlines future work. The references and three appendices --- reproducibility and API reference, data availability and publication details --- follow.

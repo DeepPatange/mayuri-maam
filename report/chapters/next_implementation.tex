@@ -1,0 +1,122 @@
+\chapter{Next Implementation Plan}
+\label{cha:next}
+
+This chapter outlines the implementation work planned for the next phase of
+the dissertation, building on the methodology established in
+Chapter~\ref{cha:theoretical}. The work to date has produced two trained
+EfficientNetB0 specialists (spiral and wave), a working Flask deployment
+and a documented end-to-end inference pipeline. The next phase focuses on
+empirical evaluation, robustness studies and translational improvements
+that will form the experimental chapters of the final dissertation.
+
+\section{Preliminary Result Achieved}
+\label{sec:next-prelim}
+
+A first round of training and evaluation has already been completed on the
+held-out test set of $300$~images. The combined ensemble reaches an
+accuracy of $\mathbf{86.3\%}$, precision $0.861$, recall $0.867$,
+F1-score $0.864$ and ROC-AUC of $\mathbf{0.930}$. The wave specialist
+($0.900$ accuracy, $0.969$~AUC) outperforms the spiral specialist
+($0.827$ accuracy, $0.891$~AUC). These preliminary numbers confirm that
+the per-specialist transfer-learning recipe is viable and serve as the
+baseline against which the next-phase enhancements will be benchmarked.
+
+\section{Subject-Stratified Cross-Validation}
+\label{sec:next-cv}
+
+The single train/validation/test split used so far allows augmented copies
+of the same physical drawing to straddle the train/val boundary. The next
+implementation phase will re-run the entire training pipeline under a
+subject-stratified $5$-fold cross-validation protocol, in which all
+drawings from any one subject are confined to a single fold. The expected
+outcome is a slightly lower but more honest accuracy estimate, together
+with confidence intervals around every reported metric.
+
+\section{Backbone Ablation Study}
+\label{sec:next-backbone}
+
+The choice of EfficientNetB0 was driven by the small training set. The
+next phase will train EfficientNetB1, EfficientNetB2 and ResNet50
+specialists under the same two-phase schedule, on the same data, and
+report a head-to-head comparison. The hypothesis is that the larger
+backbones will overfit on $288$~training images per specialist; the
+ablation will confirm or refute this empirically.
+
+\section{Confidence Calibration}
+\label{sec:next-calibration}
+
+The sigmoid confidences emitted by the present specialists are not
+formally calibrated. The next phase will apply Platt scaling and
+temperature scaling on a held-out calibration partition, report reliability
+diagrams and Brier scores before and after calibration, and integrate the
+calibrated probabilities into the deployed API.
+
+\section{Multi-Modal Fusion}
+\label{sec:next-multimodal}
+
+Static photographs of drawings ignore kinematic information --- pen
+pressure, velocity and dwell time --- that has been shown in prior
+work to carry strong Parkinsonian signal. The next phase will collect a
+small in-house dataset using a digital writing tablet, fuse the kinematic
+features with the image features at the head of each specialist and
+report whether the multi-modal classifier materially out-performs the
+image-only baseline.
+
+\section{Mobile Application Pilot}
+\label{sec:next-mobile}
+
+The current deployment runs as a desktop web application. The next phase
+will build a thin React Native client that captures spiral and wave
+drawings on a touchscreen, sends them to the existing Flask backend via
+the \texttt{/api/predict-canvas} endpoint and renders the Grad-CAM
+heatmap on the device. The pilot will measure round-trip latency on
+typical mid-range Android hardware, with the goal of confirming that
+inference under two seconds end-to-end is achievable in a clinic setting.
+
+\section{Prospective Clinical Validation Plan}
+\label{sec:next-clinical}
+
+The most important next-phase work is a small prospective cohort study.
+A target of $50$ subjects (25 confirmed PD, 25 age-matched controls) will
+be recruited through the partner clinic. Drawings will be collected on the
+mobile pilot of \Cref{sec:next-mobile}; predictions will be compared
+against the neurologist's assessment. The primary endpoint is the
+agreement between the system and the specialist; the secondary endpoint
+is the time saved per patient relative to a paper-only workflow.
+
+\section{Timeline}
+\label{sec:next-timeline}
+
+\Cref{tab:next-timeline} summarises the planned activities and indicative
+milestones for the upcoming semester.
+
+\begin{table}[H]
+    \centering
+    \caption{Next-phase activity timeline.}
+    \label{tab:next-timeline}
+    \renewcommand{\arraystretch}{1.35}
+    \begin{tabular}{>{\raggedright\arraybackslash}p{4cm}
+                    >{\raggedright\arraybackslash}p{5cm}
+                    >{\centering\arraybackslash}p{3cm}}
+        \toprule
+        \textbf{Activity} & \textbf{Deliverable} & \textbf{Target} \\
+        \midrule
+        Subject-stratified $5$-fold CV & Mean $\pm$ std for all metrics & Month 1 \\
+        Backbone ablation               & B0/B1/B2/ResNet50 comparison table & Month 2 \\
+        Confidence calibration          & Calibrated API + reliability plot & Month 3 \\
+        Multi-modal fusion              & Tablet-fed classifier benchmark & Month 4 \\
+        Mobile pilot                    & Working Android client & Month 5 \\
+        Prospective study                & Clinic agreement report & Month 6 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\section{Summary}
+\label{sec:next-summary}
+
+The next-phase plan converts the working research prototype documented in
+Chapter~\ref{cha:theoretical} into a clinically meaningful screening
+artefact. The combination of cross-validated accuracy, calibrated
+confidences, multi-modal input, a deployable mobile client and a
+prospective evaluation will form the experimental backbone of the final
+dissertation.

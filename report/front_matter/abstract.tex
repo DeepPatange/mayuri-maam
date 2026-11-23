@@ -1,0 +1,56 @@
+\thispagestyle{empty}
+
+\begin{center}
+{\Large {\bf \uppercase{Abstract}}}
+\end{center}
+
+\vspace{\baselineskip}
+\hrule
+\vspace{2\baselineskip}
+
+\justifying
+
+Parkinson's disease (PD) is a progressive neuro-degenerative disorder whose
+motor symptoms --- bradykinesia, rigidity and tremor --- leave a
+characteristic imprint on the patient's handwriting. Pen-and-paper tasks such
+as drawing an Archimedean spiral or a sinusoidal wave have been used by
+neurologists for decades as low-cost screening instruments because the visual
+distortions correlate with the underlying motor impairment.
+This dissertation develops, evaluates and deploys an end-to-end deep-learning
+system that classifies a single photographed drawing as
+\emph{healthy} or \emph{parkinson} and exposes the classifier behind an
+interactive web application suitable for screening contexts.
+
+The proposed system replaces the conventional ``one model for all drawings''
+formulation with two task-specific specialists --- one for spirals and one for
+waves --- each implemented as an EfficientNetB0 backbone (ImageNet
+pre-trained) followed by a lightweight classification head with batch
+normalisation, dropout and a sigmoid output. Each specialist is trained with a
+two-phase transfer-learning schedule that first warms up the head while the
+backbone is frozen, and then gently fine-tunes the last thirty layers of the
+backbone at a learning rate of $10^{-5}$. Predictions are stabilised at
+inference time with four-view test-time augmentation (raw, horizontal flip,
+vertical flip and both flips averaged). At deployment a Flask gunicorn server
+selects the appropriate specialist based on a \texttt{drawing\_type} field,
+serves a built React front-end and returns both the prediction and a Grad-CAM
+heat map showing the regions that drove the decision.
+
+The experimental evaluation is performed on the publicly available
+\textit{augmented\_\allowbreak hw\_\allowbreak dataset}, which is pre-split
+and pre-augmented and contains $576$ training, $144$ validation and $300$
+unseen testing images
+(spiral and wave combined). The combined ensemble achieves a held-out
+accuracy of $\mathbf{86.3\%}$, precision $0.861$, recall $0.867$, F1-score
+$0.864$ and ROC-AUC of $\mathbf{0.930}$, with the per-type breakdown showing
+that the wave specialist (accuracy $0.900$, AUC $0.969$) outperforms the
+spiral specialist (accuracy $0.827$, AUC $0.891$). Against the baseline
+2-layer CNN of Pradnya~et~al.\ trained on the smaller original dataset, the
+proposed pipeline raises accuracy by approximately $9$ percentage points and
+F1-score by $7.6$ percentage points while evaluating on a test set that is an
+order of magnitude larger.
+
+\medskip
+\noindent
+{\large \bf{Keywords}: }Parkinson's disease, spiral drawing, wave drawing,
+deep learning, convolutional neural network, EfficientNet, transfer
+learning, test-time augmentation, Grad-CAM, computer-aided diagnosis.

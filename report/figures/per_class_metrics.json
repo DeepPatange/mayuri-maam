@@ -1,0 +1,30 @@
+[
+  {
+    "drawing": "spiral",
+    "class": "healthy",
+    "precision": 0.8356164383561644,
+    "recall": 0.8133333333333334,
+    "f1": 0.8243243243243243
+  },
+  {
+    "drawing": "spiral",
+    "class": "parkinson",
+    "precision": 0.8181818181818182,
+    "recall": 0.84,
+    "f1": 0.8289473684210527
+  },
+  {
+    "drawing": "wave",
+    "class": "healthy",
+    "precision": 0.8947368421052632,
+    "recall": 0.9066666666666666,
+    "f1": 0.9006622516556292
+  },
+  {
+    "drawing": "wave",
+    "class": "parkinson",
+    "precision": 0.9054054054054054,
+    "recall": 0.8933333333333333,
+    "f1": 0.8993288590604027
+  }
+]

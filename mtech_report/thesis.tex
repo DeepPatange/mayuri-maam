@@ -1,0 +1,216 @@
+\documentclass[12pt,a4paper]{report}
+% M.Tech Dissertation Report -- SAKEC Brown Book format
+
+\usepackage[dvipsnames]{xcolor}
+\usepackage[top=25mm, bottom=22mm, left=30mm, right=25mm]{geometry}
+\usepackage{titlesec}
+\usepackage{graphicx}
+\usepackage{amsmath, amsthm, amsfonts, amssymb}
+%, Times New Roman (engine-aware) -------------------------------
+\usepackage{iftex}
+\ifPDFTeX
+    \usepackage[T1]{fontenc}
+    \usepackage[utf8]{inputenc}
+    \usepackage{mathptmx}
+\else
+    \usepackage{fontspec}
+    \setmainfont{Times New Roman}
+\fi
+% ------------------------------------------------------------------
+\usepackage{etoolbox}
+\AtBeginEnvironment{thebibliography}{\footnotesize\setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}}
+\usepackage{microtype}
+\setlength{\emergencystretch}{2.5em}
+% allow long code names such as parkinsons\_spiral.h5 to break after underscores
+\makeatletter
+\DeclareRobustCommand{\_}{\ifmmode\nfss@text{\textunderscore}\else\textunderscore\allowbreak\fi}
+\makeatother
+\usepackage{multirow}
+\usepackage{setspace}
+\usepackage[nottoc]{tocbibind}
+\usepackage{tocloft}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{url}
+\usepackage[square,numbers,sort&compress]{natbib}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{float}
+\usepackage{ragged2e}
+\usepackage{anyfontsize}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{longtable}
+\usepackage[english]{babel}
+\usepackage[skip=12pt, indent=0pt]{parskip}
+% ragged2e captured \parindent before parskip zeroed it, so \justifying
+% was putting the first-line indent back. Keep paragraphs flush.
+\setlength{\JustifyingParindent}{0pt}
+\usepackage[ruled,vlined]{algorithm2e}
+\SetAlCapSty{textnormal}   % algorithm caption not bold
+\usepackage{hyperref}
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    filecolor=magenta,
+    citecolor=blue,
+    urlcolor=blue,
+    pdfauthor={},
+    pdfsubject={},
+    pdfcreator={}
+}
+% keep the \_ line-breaking hook out of PDF bookmark strings
+\pdfstringdefDisableCommands{\let\allowbreak\relax}
+\usepackage{xurl}
+\usepackage{pdfpages}
+\usepackage[toc,page]{appendix}
+\usepackage{cleveref}
+\crefname{algocf}{Algorithm}{Algorithms}
+\Crefname{algocf}{Algorithm}{Algorithms}
+
+
+
+% Page style: no running header, no footer text, centred page number only
+\pagestyle{plain}
+
+% ------------------------------------------------------------------
+% Global definitions
+% ------------------------------------------------------------------
+\def\mytitle{Parkinson's Disease Detection from Hand-Drawn Spirals and Waves using Deep Learning}
+\def\myname{Mayuri Jadhav}
+\def\myrollno{124MTCM1003}
+\def\mydegree{MASTER OF TECHNOLOGY}
+\def\branch{Computer Engineering}
+\def\mysupervisor{Dr. Bhakti Sonawane}
+\def\mycoguide{Dr. Shashikant Radke}
+\def\mydep{Department of Computer Engineering}
+\def\mydegreedate{2025-2026}
+
+% Chapter and section formatting
+\titleformat{\chapter}[display]
+  {\normalfont\huge\bfseries\centering}{\centering\chaptertitlename\ \thechapter}{15pt}{\Huge}
+\titlespacing*{\chapter}{0pt}{10pt}{16pt}
+\titleformat{\section}{\fontsize{16pt}{16pt}\bfseries}{\thesection}{1em}{}
+\titlespacing*{\section}{0pt}{14pt}{8pt}
+\titleformat{\subsection}{\fontsize{14pt}{14pt}\bfseries}{\thesubsection}{1em}{}
+\titlespacing*{\subsection}{0pt}{12pt}{6pt}
+\titleformat{\subsubsection}{\fontsize{12pt}{12pt}\bfseries}{\thesubsubsection}{1em}{}
+\titlespacing*{\subsubsection}{0pt}{12pt}{6pt}
+% run-in paragraph headings in normal weight (italic), not bold
+\titleformat{\paragraph}[runin]{\normalfont\itshape}{}{0pt}{}
+\titlespacing*{\paragraph}{0pt}{8pt}{0.6em}
+
+\setcounter{secnumdepth}{2}
+
+% Table of Contents customisation
+\addto\captionsenglish{%
+  \renewcommand{\contentsname}{Table of Contents}%
+  \renewcommand{\bibname}{Bibliography}%
+}
+\setlength{\cftbeforechapskip}{6pt}
+\renewcommand{\cftchapaftersnum}{.}
+\renewcommand{\cftchapleader}{\cftdotfill{\cftdotsep}}
+\renewcommand{\cftchapfont}{\bfseries}
+\renewcommand{\cfttoctitlefont}{\fontsize{18pt}{18pt}\bfseries}
+\setlength{\cftbeforetoctitleskip}{0pt}
+\setlength{\cftaftertoctitleskip}{12pt}
+\renewcommand{\cftloftitlefont}{\fontsize{18pt}{18pt}\bfseries}
+\setlength{\cftbeforeloftitleskip}{20pt}
+\setlength{\cftafterloftitleskip}{20pt}
+\renewcommand{\cftlottitlefont}{\fontsize{18pt}{18pt}\bfseries}
+\setlength{\cftbeforelottitleskip}{20pt}
+\setlength{\cftafterlottitleskip}{20pt}
+\renewcommand{\cftfigpresnum}{Figure\ }
+\setlength{\cftfignumwidth}{5.5em}
+\renewcommand{\cfttabpresnum}{Table\ }
+\setlength{\cfttabnumwidth}{5em}
+
+\setlist[itemize]{noitemsep, topsep=0pt}
+\setlist[enumerate]{noitemsep, topsep=0pt}
+
+% tighter separation between consecutive floats
+\setlength{\floatsep}{14pt}
+\setlength{\textfloatsep}{14pt}
+\setlength{\intextsep}{14pt}
+% let floats share a page with text instead of being pushed onto a
+% half-empty page of their own
+\renewcommand{\topfraction}{0.95}
+\renewcommand{\bottomfraction}{0.5}
+\renewcommand{\textfraction}{0.05}
+\renewcommand{\floatpagefraction}{0.85}
+\setcounter{topnumber}{3}
+\setcounter{bottomnumber}{2}
+\setcounter{totalnumber}{4}
+% pin floats to the top of a float-only page so the gaps are not stretched
+\makeatletter
+\setlength{\@fptop}{0pt}
+\setlength{\@fpsep}{14pt}
+\setlength{\@fpbot}{0pt plus 1fil}
+\makeatother
+% description labels in normal weight
+\renewcommand{\descriptionlabel}[1]{\hspace\labelsep\normalfont #1}
+% thin frame around every included figure
+\setlength{\fboxsep}{2pt}
+\setlength{\fboxrule}{0.4pt}
+
+\onehalfspacing
+
+\begin{document}
+
+\baselineskip=18pt plus1pt
+\setcounter{secnumdepth}{3}
+\setcounter{tocdepth}{2}
+\pagenumbering{roman}
+
+\newlength{\savedparskip}
+\setlength{\savedparskip}{\parskip}
+\setlength{\parskip}{0pt}
+
+% ---------------------------- Front matter ----------------------------
+\include{./front_matter/title_page}
+\addcontentsline{toc}{section}{Certificate}
+\include{./front_matter/certificate}
+\addcontentsline{toc}{section}{Candidate's Declaration}
+\include{./front_matter/candidates_declaration}
+\addcontentsline{toc}{section}{Certificate of Plagiarism Check}
+\include{./front_matter/certificate_of_plag_check}
+\addcontentsline{toc}{section}{Acknowledgements}
+\include{./front_matter/acknowledgements}
+\addcontentsline{toc}{section}{Abstract}
+\include{./front_matter/abstract}
+
+\tableofcontents
+\clearpage
+\listoffigures
+\clearpage
+\listoftables
+\clearpage
+
+\fontsize{12}{16}\selectfont
+\captionsetup{font={normalsize, stretch=1.20}}
+\setlength{\parskip}{\savedparskip}
+
+% ---------------------------- Main matter ----------------------------
+\clearpage
+\pagenumbering{arabic}
+\justifying
+\include{./chapters/introduction}
+\include{./chapters/literature_review}
+\include{./chapters/theoretical_model}
+\include{./chapters/results_and_discussions}
+\include{./chapters/conclusion}
+
+\fontsize{12}{14.4}\selectfont
+
+% ---------------------------- Bibliography ----------------------------
+\bibliographystyle{ieeetr}
+\bibliography{references}
+
+% ---------------------------- Appendices ----------------------------
+\appendix
+\begin{appendices}
+\include{./chapters/publications}
+\include{./chapters/plagiarism_report}
+\end{appendices}
+
+\end{document}

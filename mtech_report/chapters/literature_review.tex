@@ -1,0 +1,101 @@
+\chapter{Literature Review}
+\label{cha:litreview}
+
+\section{Introduction}
+\label{sec:lit-intro}
+
+The literature relevant to this dissertation comes from three communities: movement-disorder neurology, which established that hand-drawn spirals and waves carry a Parkinsonian motor signature; classical computer vision and machine learning, which built the first automated screening systems from hand-crafted features; and deep learning, which over the past decade has replaced hand-crafted pipelines on most image-based benchmarks. This chapter reviews each strand, sets out the theoretical framework on which the proposed method rests, summarises the most relevant studies and identifies the research gaps this work addresses.
+
+\section{Overview of the Topic}
+\label{sec:lit-overview}
+
+PD damages the basal ganglia--thalamus--cortex motor loop: as dopaminergic neurons die, the balance of inhibition and excitation shifts and the cardinal motor signs emerge~\citep{poewe2017parkinson, jankovic2008pd}. Each affects drawing characteristically. \emph{Resting and action tremor} produce a roughly $4$--$6$~Hz oscillation of the pen, visible as a fine ripple on the spiral's outward curve or as jitter along a wave. \emph{Bradykinesia} slows drawing and reduces stroke amplitude, leaving thinner, hesitant strokes, small kinks at micro-pauses and waves that lose height along the trace. \emph{Rigidity} narrows the range of smooth movement, so PD spirals are smaller and less evenly spaced, with corners where the patient re-plans the trajectory.
+
+Together these effects produce micrographia, a bedside sign since at least the early twentieth century~\citep{mclennan1972micrographia}, and the broader PD dysgraphia described by Letanneux et al.~\cite{letanneux2014micrographia}. Zham et al.~\cite{zham2017distinguishing} recorded spiral sketches of $55$ subjects on a digitising tablet and showed that a composite index of pen speed and pressure correlates with disease stage. Drotar et al.~\cite{drotar2014analysis} showed that the in-air movement of the pen between strokes is itself a marker of PD, and Drot\'ar et al.~\cite{drotar2016evaluation} reported that combining kinematic and pressure features from several handwriting tasks yields around $85\%$ accuracy with a support vector machine (SVM).
+
+Other non-invasive modalities have also been studied, voice recordings~\citep{sakar2013speech}, gait analysis~\citep{wahid2015gait} and brain MRI~\citep{chougar2022mri}, but drawing analysis stands out because the input is essentially free to collect and needs no specialised hardware.
+
+\section{Theoretical Framework}
+\label{sec:lit-theory}
+
+\paragraph{Transfer learning:}
+A CNN trained on ImageNet~\citep{deng2009imagenet} learns a hierarchy of features in which early layers detect generic primitives (edges, corners, textures) and later layers increasingly task-specific concepts. Yosinski et al.~\cite{yosinski2014transferable} showed that early-layer features transfer well to unrelated tasks and that fine-tuning a pre-trained network needs far less labelled data than training from scratch. This is now standard for medical image classification with a few hundred labelled images~\citep{shin2016deep, esteva2017dermatologist}. Fine-tuning must be done carefully: a high learning rate applied to all layers can destroy the pre-trained features (\emph{catastrophic forgetting}). Howard and Ruder~\cite{howard2018universal} recommended gradual unfreezing and discriminative learning rates, which inspired the two-phase schedule used here.
+
+\paragraph{Efficient CNN architectures:}
+Early deep CNNs such as AlexNet~\citep{krizhevsky2012imagenet} and VGG16~\citep{simonyan2014very} carry tens to hundreds of millions of parameters; ResNet~\citep{he2016deep} added residual connections, MobileNetV2~\citep{sandler2018mobilenetv2} the inverted residual block with depthwise separable convolutions, and squeeze-and-excitation blocks~\citep{hu2018squeeze} channel-wise attention. Tan and Le~\cite{tan2019efficientnet} combined these with neural architecture search to design EfficientNetB0 and scaled the family with a single compound coefficient balancing depth, width and resolution. EfficientNetB0 reaches $77.1\%$ top-1 ImageNet accuracy with $5.3$ million parameters, against about 25 million for ResNet50 and 138 million for VGG16, a good fit for small medical datasets, where large networks overfit easily.
+
+\paragraph{Data and test-time augmentation:}
+Shorten and Khoshgoftaar~\cite{shorten2019survey} surveyed image augmentation and concluded that it is one of the most effective regularisers when data are scarce; Valla et al.~\cite{valla2022tremor} found it the largest factor in closing the train--test gap on small PD datasets. Augmentation for drawings must preserve the diagnostic signal, since large rotations or zooms distort the spiral geometry or crop the outer turns where tremor is most visible. Averaging predictions over several transformed copies of the input, test-time augmentation (TTA), is a cheap form of ensembling used since Krizhevsky et al.~\cite{krizhevsky2012imagenet} and Simonyan and Zisserman~\cite{simonyan2014very}; it reduces prediction variance without adding parameters or training time.
+
+\paragraph{Interpretability with Grad-CAM:}
+Class Activation Mapping~\citep{zhou2016learning} showed that global average pooling lets a network localise the regions responsible for a class. Grad-CAM~\citep{selvaraju2017gradcam} generalises this to any CNN by weighting the feature maps of the last convolutional layer with the gradients of the class score. It adds no parameters and little computation, and has become a standard sanity check in medical imaging: a model whose heat map focuses on the background rather than the relevant structure should not be trusted.
+
+\section{Previous Research}
+\label{sec:lit-previous}
+
+Automated screening from drawings has developed in two waves. The first extracted explicit, hand-designed features and classified them with classical machine learning; the second learned the features directly with convolutional networks. This section reviews both, and closes with the community baseline against which the present work is measured.
+
+\subsection{Hand-Crafted Feature Pipelines}
+
+The first generation of automated systems extracted explicit features and fed them to classical classifiers. Pereira et al.~\cite{pereira2016computer} introduced the \emph{HandPD} dataset and extracted features describing the difference between the patient's trace and the template spiral or meander, classified with Naïve Bayes, Optimum-Path Forest and SVM, reaching $65$--$80\%$ depending on task and classifier. Kotsavasiloglou et al.~\cite{kotsavasiloglou2017machine} used velocity and smoothness features from tablet-recorded line drawings to reach about $91\%$ on a small cohort, and Kamble et al.~\cite{kamble2021digitized} compared classical classifiers on features from digitised spirals.
+
+For static images the common baseline is the Histogram of Oriented Gradients (HOG) with an SVM, which summarises local gradient directions in fixed cells and so captures a drawing's general shape but cannot adapt to the irregularities tremor introduces. Hand-crafted pipelines are interpretable, but their features must be redesigned for every new task or capture device, subtle cues that resist mathematical description are lost, and many depend on tablet recordings unavailable in low-resource settings. Impedovo and Pirlo~\cite{impedovo2019dynamic} identified data scarcity and the lack of standard protocols as the field's central bottlenecks.
+
+\subsection{Deep-Learning Approaches}
+
+Pereira et al.~\cite{pereira2016convolutional} were among the first to apply CNNs to PD handwriting, converting handwriting dynamics into images and showing that learned features match or exceed hand-crafted ones; Pereira et al.~\cite{pereira2018convolutional} extended this with a larger architecture study. Khatamino et al.~\cite{khatamino2018deep} trained CNNs of varying depth on spiral and meander images, finding deeper networks separated the classes better at about $80\%$ accuracy.
+
+Gil-Mart\'in et al.~\cite{gil2020spiral} showed that fine-tuning ImageNet-pre-trained networks substantially outperforms CNNs trained from scratch on small drawing datasets, which directly motivates the design adopted here. Chakraborty et al.~\cite{chakraborty2020spiral} trained separate CNNs on spiral and wave images and combined them by ensemble voting, and Shaban~\cite{shaban2020deep} reported per-task accuracies of about $80$--$90\%$ on the same dataset family. Sivaranjini and Sujatha~\cite{sivaranjini2020deep} showed, in MRI-based PD detection, that moderately deep CNNs work well when properly regularised.
+
+A widely used community baseline for the Kaggle version of the dataset~\citep{pradnya2021parkinson} is a simple CNN with two convolution--pooling blocks trained from scratch, reporting $77.4\%$ accuracy on a 31-image test set. The $95\%$ Wilson confidence interval for that estimate is $[60\%,\,89\%]$, which illustrates how little can be concluded from such small test sets. \Cref{tab:lit-summary} summarises the studies most relevant to this work.
+
+{\footnotesize
+\renewcommand{\arraystretch}{1.15}
+\begin{longtable}{>{\raggedright\arraybackslash}p{2.4cm}
+                  >{\raggedright\arraybackslash}p{3.0cm}
+                  >{\raggedright\arraybackslash}p{3.8cm}
+                  >{\raggedright\arraybackslash}p{4.6cm}}
+\caption{Summary of related work on handwriting- and drawing-based PD detection.}
+\label{tab:lit-summary} \\
+\toprule
+Study & Data / modality & Method & Key finding / limitation \\
+\midrule
+\endfirsthead
+\toprule
+Study & Data / modality & Method & Key finding / limitation \\
+\midrule
+\endhead
+Drotar et al.~\cite{drotar2014analysis} & Tablet handwriting, 75 subjects & Kinematic + in-air features, SVM & In-air movement is a PD marker; needs a digitising tablet. \\
+Drot\'ar et al.~\cite{drotar2016evaluation} & Tablet handwriting, several tasks & Kinematic + pressure features, SVM & About $85\%$ accuracy; feature engineering per task. \\
+Pereira et al.~\cite{pereira2016computer} & HandPD spirals and meanders & Hand-crafted trace features, NB/OPF/SVM & Introduced HandPD; accuracies $65$--$80\%$. \\
+Zham et al.~\cite{zham2017distinguishing} & Tablet spirals, 55 subjects & Speed--pressure index & Correlates with disease stage; tablet-dependent. \\
+Kotsavasiloglou et al.~\cite{kotsavasiloglou2017machine} & Tablet line drawings & Velocity and smoothness features & High accuracy on a small cohort. \\
+Khatamino et al.~\cite{khatamino2018deep} & Spiral and meander images & CNN of varying depth & Deeper CNN separates better; about $80\%$. \\
+Pereira et al.~\cite{pereira2018convolutional} & Handwriting dynamics & CNN architectures & Learned features outperform hand-crafted ones. \\
+Gil-Mart\'in et al.~\cite{gil2020spiral} & Drawing movements & Pre-trained CNNs & Transfer learning beats training from scratch. \\
+Chakraborty et al.~\cite{chakraborty2020spiral} & Spiral and wave images & Separate CNNs + ensemble voting & Combining the two tasks helps; one aggregated number. \\
+Kamble et al.~\cite{kamble2021digitized} & Digitised spirals & Classical ML on extracted features & Spiral-only; small test set. \\
+Patil~\cite{pradnya2021parkinson} & Spiral + wave images (Kaggle) & 2-block CNN from scratch & $77.4\%$ on 31 test images; wide CI. \\
+\bottomrule
+\end{longtable}
+}
+
+\section{Research Gaps}
+\label{sec:lit-gaps}
+
+The survey reveals four gaps in the existing literature:
+
+\begin{description}
+    \item[Gap 1 -- Small test sets and unreliable estimates.] Most studies of static drawing images report results on test sets of $30$--$60$ images. The resulting confidence intervals are so wide that differences between published methods are often not statistically meaningful.
+    \item[Gap 2 -- One model for visually different tasks.] Spirals and waves reveal motor impairment in different ways, yet most pipelines train a single shared model and report one aggregated accuracy, which can hide poor performance on one of the two tasks.
+    \item[Gap 3 -- Shallow models trained from scratch.] Community baselines use small CNNs without pre-training, which generalise poorly when only about a hundred labelled images are available.
+    \item[Gap 4 -- Research artefacts rather than usable systems.] Published work usually stops at a trained model and an accuracy figure. Few studies provide a user interface, an API or an explanation of individual predictions, all of which a screening tool needs.
+\end{description}
+
+\paragraph{Gaps addressed by this work:}
+This dissertation works on all four gaps, and most directly on Gaps~2 and~3, which define its core methodological contribution. Gap~3 is addressed by replacing the from-scratch CNN with a compact ImageNet-pre-trained EfficientNetB0 backbone fine-tuned in two phases (\Cref{sec:design-model,sec:design-training}). Gap~2 is addressed by training one specialist per drawing type and reporting per-task results, with a comparison against a joint model that quantifies what the split is worth (\Cref{sec:res-inferential}). Gap~1 is addressed by evaluating on a held-out set of 300 images drawn from 60 unseen original drawings and by reporting confidence intervals that account for the repeated augmented copies (\Cref{sec:res-inferential}). Gap~4 is addressed by delivering a deployed Flask and React application with a documented REST API and a Grad-CAM heat map for every prediction (\Cref{sec:design-system}).
+
+\section{Summary}
+\label{sec:lit-summary}
+
+This chapter reviewed the clinical basis for drawing-based PD screening, the progression from hand-crafted features to deep learning, and the supporting techniques used in this dissertation: transfer learning, EfficientNet, data and test-time augmentation, and Grad-CAM. It also identified the four research gaps that motivate the proposed system, which the next chapter describes in detail.

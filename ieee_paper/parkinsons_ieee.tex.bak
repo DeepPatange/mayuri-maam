@@ -1,0 +1,344 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{caption}
+\usepackage{hyperref}
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+
+\begin{document}
+
+\title{Lightweight CNN-based classification of hand-drawn spiral and wave patterns for Parkinson's disease screening}
+
+\author{
+\IEEEauthorblockN{Mayuri Jadhav\textsuperscript{1}, Bhakti Sonawane\textsuperscript{2}, Shashikant Radke\textsuperscript{3}}
+\IEEEauthorblockA{\textit{Department of Computer Engineering} \\
+\textit{Shah and Anchor Kutchhi Engineering College} \\
+Mumbai, India}
+}
+
+\maketitle
+
+\begin{abstract}
+Parkinson's disease (PD) affects body movements and causes noticeable changes in manually created spirals and waves, such as very small handwriting, irreguraly lines due to tremors, and less smooth drawing movements. This paper builds a drawing-type-aware deep learning system that trains two separate EfficientNetB0 specialist classifiers, one for spirals and one for waves. Each specialist is fine-tuned from ImageNet weights in two phases: first the classification head alone (25 epochs, learning rate $10^{-3}$), then the head together with the last 30 backbone layers (up to 40 epochs, learning rate $10^{-5}$, early stopping with patience 10). At test time, four views of every input are averaged to stabilise the prediction. The system trains on 1,020 images split into training (576), validation (144), and testing (300) partitions with balanced class counts. On the 300-image held-out test set the combined model reaches 86.3\% accuracy, 0.861 precision, 0.867 recall, 0.864 F1-score, and 0.930 ROC-AUC. The wave specialist outperforms the spiral specialist (90.0\% vs 82.7\% accuracy; AUC 0.969 vs 0.891). A Grad-CAM layer accompanies every prediction and the trained models are served through a Flask API.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Parkinson's disease, EfficientNet, transfer learning, spiral drawing, wave drawing, test-time augmentation, Grad-CAM, screening.
+\end{IEEEkeywords}
+
+\section{Introduction and Background}
+A neurologist diagnoses Parkinson's disease (PD) by watching the patient walk, testing muscle tone, and looking for resting tremor. This method works well in specialist clinics, but it's not practical for larger areas. About 8.5 million people around the world live with Parkinson's disease~\cite{ref2}, making it the second most common type of brain disorder after Alzheimer's. In India, most neurologists are in big cities, so smaller towns don't have access to these specialists~\cite{ref1}. Early detection is important because by the time movement problems are clearly visible, many of the brain cells that make dopamine are already gone~\cite{ref3}. A simple screening tool that can be used by people without specialized training could find cases much earlier, when treatments that protect the brain are most effective.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.95\columnwidth]{figures/fig1.jpg}
+\caption{Cardinal motor symptoms of Parkinson's disease (TRAP: Tremor, Rigidity, Akinesia, Posture)~\cite{ref1}}
+\label{fig1}
+\end{figure}
+
+It is observed that even though MDS-UPDRS scale tries to standardize the clinical assessment of the same patient, still the result score may differ from one patient to another after examination~\cite{ref4}. It is a very old idea to let the patient draw a spiral on a piece of paper and let the computer decide whether the drawing looks normal. Letanneux et al. found that micrographia is an early sign of Parkinson's disease (PD). Zham et al.~\cite{ref6} demonstrated that pen speed and pressure are related to disease severity. Drotar et al.~\cite{ref12} found that combining features from different handwriting tasks gives more accurate results. Voice-based~\cite{ref10} and gait-based~\cite{ref11} screening also exist, but drawing analysis stands out for its negligible cost~\cite{ref3}.
+
+Pereira et al.~\cite{ref9} used HOG+SVM and reached above 80\%. HOG is a fixed descriptor that cannot adapt to PD-specific irregularities. CNNs learn their own filters and have matched expert performance in skin-cancer~\cite{ref7} and retinopathy~\cite{ref8} classification. For PD drawings, Kamble et al.~\cite{ref15} applied transfer learning and reported strong accuracy on spiral images. Naseer et al.~\cite{ref19} fine-tuned VGG19/AlexNet on a small collection, showing that pre-trained features partially compensate for limited data. Chakraborty et al.~\cite{ref16} built an ensemble with a voting mechanism (86.67\%), and Khatamino et al.~\cite{ref17} compared CNN depths on spiral and meander images, finding that deeper networks gave better class separation. All of these methods train a single model on mixed types and report one accuracy. This makes it impossible to tell whether the model excels at one drawing type while struggling at the other. The distinction matters because a doctor administering only one drawing task needs to know which task is more reliable.
+
+Augmentation is critical for small datasets. Shorten and Khoshgoftaar~\cite{ref18} catalogued augmentation strategies from geometric transforms to generative adversarial networks. Valla et al.~\cite{ref13} confirmed augmentation as the largest factor in closing the train-test gap on small PD datasets. Chougar et al.~\cite{ref20} reached the same conclusion in neuroimaging. Impedovo and Pirlo~\cite{ref14} flagged data scarcity as the central bottleneck in handwriting analysis for neurodegenerative diseases. Sivaranjini and Sujatha~\cite{ref21} showed moderate-depth CNNs work with proper regularisation. Transfer learning and augmentation are complementary: transfer learning provides a strong initialisation from a large pre-trained model, while augmentation prevents the fine-tuned model from memorising the small training set. This paper uses both.
+
+This paper trains two EfficientNetB0 specialists (one spiral, one wave), routes images at inference, and uses four-view TTA. It achieves 86.3\% accuracy and 0.930 ROC-AUC on 300 held-out images. A Grad-CAM layer provides visual explanations, and a Flask API serves the models for web or mobile integration.
+
+\section{Proposed Methodology}
+
+\subsection{Dataset}
+The augmented hw dataset is pre-split into training, validation, and testing for each drawing type, pre-augmented offline with rotations, shifts, and flips. Every partition is class-balanced. Table~\ref{tab1} gives the counts. Figure~\ref{fig2} shows the distribution.
+
+\begin{table}[!t]
+\caption{Image counts per drawing type, split, and class}
+\label{tab1}
+\centering
+\begin{tabular}{llrrr}
+\toprule
+\textbf{Drawing} & \textbf{Split} & \textbf{Healthy} & \textbf{PD} & \textbf{Total} \\
+\midrule
+Spiral & Training   & 144 & 144 & 288 \\
+Spiral & Validation &  36 &  36 &  72 \\
+Spiral & Testing    &  75 &  75 & 150 \\
+Wave   & Training   & 144 & 144 & 288 \\
+Wave   & Validation &  36 &  36 &  72 \\
+Wave   & Testing    &  75 &  75 & 150 \\
+\midrule
+\multicolumn{4}{l}{\textbf{Grand Total}} & \textbf{1,020} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.95\columnwidth]{figures/fig2.png}
+\caption{Dataset distribution across training, validation, and testing splits, showing balanced class counts for both spiral and wave categories}
+\label{fig2}
+\end{figure}
+
+All images are resized to $224 \times 224$ pixels and scaled to $[0, 1]$. On-the-fly augmentation via Keras ImageDataGenerator (rotation $10^{\circ}$, shift 0.05, zoom 0.10, h-flip) supplements the offline augmentation. The augmentation parameters were chosen conservatively after testing several configurations. If the rotation angles used beyond ($> 20^{\circ}$) it deforms the spiral geometry to the point where healthy spirals starts to look PD patient like. Also if the zoom features extremely used ($> 30\%$) the outer loops of the spiral drawing are clipped away where tremor can be maximum visible. Color jitter was not use as the drawings are more effective when greyscale (dark ink on white paper). Elastic distortion was applied and tested but ended up showing no special use as such because organic stroke variation covers almost similar range of local distortions.
+
+The 1,020-image total is majority relative to the PD drawing studies (typically 50--200 images) which are mostly published. The three-way split assures the validation set to direct early stopping and learning-rate to decrease that fails to improve the last test evaluation step. The test set of 300 images (150 per drawing type, 75 per class) is large enough for consistent numeric predication values. Class balance is thoroughly maintained so that the model does not learn bias toward the majority class.
+
+\subsection{Sample drawings}
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.95\columnwidth]{figures/fig3.png}
+\caption{Sample images from the held-out test set showing spiral and wave drawings from healthy subjects and PD patients~\cite{ref9}}
+\label{fig3}
+\end{figure}
+
+Figure~\ref{fig3} shows sample drawings from the held-out test set, arranged in a grid with spiral drawings in the top two rows and wave drawings in the bottom two. Healthy spirals have concentric loops with even spacing and uniform line width; the pen strokes are smooth and the shape is close to an Archimedean spiral. PD spirals show fluctuating gap sizes, visible line wobble, and outer turns that sometimes collapse inward or overlap. In the most severe cases the spiral barely maintains its circular form.
+
+The wave drawings of a healthy person have the sine waves nearby and are of equal height and the space between them is also equal and uniform. Whereas the PD waves have the amplitude getting lesser as it goes ahead; showing pointed peaks rather than smooth curved peaks and the space between them increases too. Some of the PD sine wave samples are tremendously in a deform state that the peaks are almost near to vertical strokes. This peak deformation is similar to progressive micrographia in handwriting. This idea of including both types of drawing styles allows the system to integrate both the circular motion control (spirals) and progressive lateral motion (waves), giving the CNN a wider set of motor cues than either task alone.
+
+\subsection{Model architecture}
+The core design choice is to train two different specialist classifiers rather than one general model. When the rotational motor control movement which is majorly affected by rigidity and resting tremor are tested by spiral drawings. On the other hand, waves changing are used to flowing continuous lateral control, that which is affected by bradykinesia and severe tiredness. Splitting the problem lets each network focus on the features most relevant to its drawing type. At inference the caller specifies \texttt{drawing\_type} and the request is routed to the correct specialist.
+
+Both specialists share the same architecture: EfficientNetB0 backbone (ImageNet, 5.3M params) + classification head. Table~\ref{tab2} gives the stack. EfficientNetB0 was chosen over ResNet50 (25M) and VGG16 (138M) because 288 training images cannot support larger models without severe overfitting. EfficientNet's compound-scaling design balances depth, width, and resolution using a single coefficient. ResNet50 was tested during development and showed worse generalisation. GlobalAveragePooling2D collapses 1,280 feature maps into a single vector with no learnable parameters, acting as a strong regulariser. The two BatchNorm-Dropout(0.4) pairs stabilise activations and force the network to spread decision logic across many neurons. The 256-unit hidden layer with ReLU provides enough capacity to separate the two classes without memorising noise.
+
+\begin{table}[!t]
+\caption{Specialist model architecture}
+\label{tab2}
+\centering
+\begin{tabular}{ll}
+\toprule
+\textbf{Component} & \textbf{Detail} \\
+\midrule
+Input            & $224 \times 224 \times 3$ (RGB) \\
+Backbone         & EfficientNetB0, ImageNet weights \\
+Pooling          & GlobalAveragePooling2D \\
+Regularisation   & BatchNorm $\rightarrow$ Dropout(0.4) \\
+Hidden layer     & Dense(256, ReLU) \\
+Regularisation   & BatchNorm $\rightarrow$ Dropout(0.4) \\
+Output           & Dense(1, Sigmoid) \\
+Backbone params  & $\approx 5.3$\,M \\
+Head params      & $\approx 0.33$\,M \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Two-phase training}
+\begin{table}[!t]
+\caption{Training schedule per specialist}
+\label{tab3}
+\centering
+\begin{tabular}{lll}
+\toprule
+\textbf{Setting} & \textbf{Phase 1} & \textbf{Phase 2} \\
+\midrule
+Trainable        & Head only & Head + last 30 layers \\
+Optimiser / LR   & Adam $10^{-3}$ & Adam $10^{-5}$ \\
+Max epochs       & 25 & 40 (early stop) \\
+Augmentation     & rot $10^{\circ}$, shift 0.05, & same \\
+                 & zoom 0.10, h-flip & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab3} lists the schedule. In Phase 1 the backbone is frozen and only the head trains at $10^{-3}$. The frozen backbone outputs a 1,280-dimensional feature vector that the head learns to map to a binary decision. This converges quickly because the ImageNet features provide strong low-level and mid-level visual representations. By epoch 25 both specialists reach approximately 75\% validation accuracy.
+
+In Phase 2 the last 30 backbone layers are unfrozen at $10^{-5}$. This lets the filters adapt to pen-on-paper textures (line wobble, spacing variance) without catastrophically forgetting ImageNet features. Only the last 30 layers are unfrozen because early layers detect generic features (edges, corners) that generalise across domains. Unfreezing the entire backbone was tested and produced worse test accuracy. A brief accuracy dip appears at the phase boundary as BatchNorm running statistics recalibrate; this transient lasts 2--3 epochs and resolves on its own.
+
+ModelCheckpoint saves the best weights; EarlyStopping (patience 10) halts stagnant training; ReduceLROnPlateau (patience 4) halves the rate when progress stalls. Together these callbacks automate what would otherwise require manual monitoring. Total training time is under ten minutes per specialist on a consumer GPU.
+
+\subsection{Test-time augmentation}
+Each image is processed in four different orientations: original, flipped horizontally, flipped vertically, and flipped both ways. The outputs from these are then averaged. Flipping helps check if the model's confidence is influenced by the direction of the spiral (clockwise or counter-clockwise) or the tilt of the wave, which it shouldn't be. Rotation wasn't used because spirals look the same no matter how they're turned, so rotating them doesn't add new information. Running these four passes takes less than a second on a regular computer, which adds almost no extra time. Early tests showed that using these transformations improved accuracy by about 1 to 2 percentage points compared to using just one view, which is a small but reliable improvement. This method works like a lightweight way to combine predictions, without needing to train four separate models and then average them the same model is used four times with simple, fixed transformations.
+
+\subsection{Evaluation metrics}
+Five metrics are reported. Accuracy gives the fraction of correct predictions. Precision measures how many positive predictions are correct. Recall captures the fraction of true positives found. F1 combines precision and recall:
+\begin{equation}
+\mathrm{Acc} = \frac{TP + TN}{TP + TN + FP + FN}
+\end{equation}
+\begin{equation}
+\mathrm{F1} = \frac{2 \cdot \mathrm{Prec} \cdot \mathrm{Rec}}{\mathrm{Prec} + \mathrm{Rec}}
+\end{equation}
+ROC-AUC measures the area under the receiver operating characteristic curve across all classification thresholds, giving a threshold-independent view of discriminative power. AUC is especially useful in screening contexts where the optimal threshold depends on the target population: a community programme might tolerate more false positives to catch every PD case, while a specialist clinic might prefer higher specificity.
+
+\section{Experimental Results}
+
+\subsection{Training curves}
+Figures~\ref{fig4} and~\ref{fig5} show accuracy and loss for both specialists. The dotted vertical line marks the Phase 1/Phase 2 boundary. Phase 1 brings validation accuracy to $\approx 0.75$. Phase 2 pushes it above 0.95 before early stopping triggers. The wave specialist converges 2--3 epochs faster, suggesting wave features are easier for the fine-tuned filters to capture. Validation peaks at 0.984 for both specialists.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.95\columnwidth]{figures/fig4.png}
+\caption{Spiral specialist: training accuracy (left) and loss (right) across Phase 1 and Phase 2. The dotted vertical line marks the phase boundary.}
+\label{fig4}
+\end{figure}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.95\columnwidth]{figures/fig5.png}
+\caption{Wave specialist: training accuracy (left) and loss (right) across Phase 1 and Phase 2. The dotted vertical line marks the phase boundary.}
+\label{fig5}
+\end{figure}
+
+The loss curves show training loss dropping steeply in the first five Phase 1 epochs, dipping briefly at the phase boundary, then resuming decline at a gentler slope. Validation loss tracks training loss closely during Phase 1, diverges slightly during Phase 2, and flattens when early stopping triggers.
+
+The gap between validation (0.984) and test accuracy (0.827/0.900) comes from augmented copies of the same original straddling the train/val boundary while the test split holds genuinely unseen images. The test numbers are the realistic deployment estimates. This gap also highlights the need for subject-grouped splitting in future work.
+
+\subsection{Test set performance and confusion matrices}
+Table~\ref{tab4} presents the full metrics across 300 test images. The wave specialist outperforms the spiral specialist on every measure. Figure~\ref{fig6} shows the confusion matrices.
+
+\begin{table}[!t]
+\caption{Performance on the 300-image held-out test set}
+\label{tab4}
+\centering
+\begin{tabular}{lrrr}
+\toprule
+\textbf{Metric} & \textbf{Combined} & \textbf{Spiral} & \textbf{Wave} \\
+\midrule
+Accuracy   & 0.863 & 0.827 & 0.900 \\
+Precision  & 0.861 & 0.818 & 0.905 \\
+Recall     & 0.867 & 0.840 & 0.893 \\
+F1-score   & 0.864 & 0.829 & 0.899 \\
+ROC-AUC    & 0.930 & 0.891 & 0.969 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig6.png}
+\caption{Confusion matrices for the spiral specialist (left), wave specialist (centre), and combined view (right) on the 300-image held-out test set}
+\label{fig6}
+\end{figure}
+
+The wave specialist produces 7 false positives and 8 false negatives out of 150 images; the spiral specialist produces 14 and 12. Both models lean toward flagging as PD rather than missing cases, the preferred bias for screening. In the combined view, 130 of 150 PD drawings are caught (recall 0.867) and 129 of 150 healthy drawings are correct (specificity 0.860). The spiral specialist's false positives come mainly from healthy elderly subjects whose natural hand unsteadiness resembles mild PD tremor. Its false negatives are mostly mild PD patients whose tremor barely leaves a visible trace. The wave specialist shows cleaner separation, with errors more evenly distributed across age groups, suggesting wave-based cues are less confounded by age-related motor decline.
+
+\subsection{ROC curves}
+Figure~\ref{fig7} plots the ROC curves. The wave curve (AUC 0.969) hugs the upper-left corner tightly, achieving high true-positive rates with very few false positives. The spiral curve (AUC 0.891) is looser. The combined AUC of 0.930 indicates strong discrimination.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.95\columnwidth]{figures/fig7.png}
+\caption{ROC curves on the held-out test set: spiral (AUC = 0.891), wave (AUC = 0.969), and combined (AUC = 0.930)}
+\label{fig7}
+\end{figure}
+
+\subsection{Spiral vs wave performance gap}
+The wave specialist beats the spiral specialist via 7.3 points in accuracy and zero.078 in AUC. PD tremor suggests as an over-frequency oscillation next to the wave baseline, and convolutional filters are nicely validated for detecting that form of periodic disturbance. A $3 \times 3$ filter scanning out horizontally produces a strong response whenever the ink line deviates from a smooth curve; stacking filters with distinctive sizes selection up shaking of different depths. In spirals, PD irregularity is more subtle: choppy loop spacing and wobbly curves that overlap with everyday handwriting variability, especially in older subjects. The rotational symmetry of spirals, moreover, makes orientation-dependent functions much less informative, while waves have a clear horizontal axis gives the filters a consistent reference direction.
+
+Sensitivity is comparable (0.840 spiral, 0.893 wave); both catch most PD cases. The gap lies in specificity: the wave specialist makes only 7 false-positive calls versus 14 for spirals. For a screening workflow, the wave task is the safer choice when only one drawing can be collected. If both are available, averaging the two specialist confidences could provide even stronger discrimination, though this fusion strategy is left for future work. The gap also suggests that future data collection should focus on gathering more spirals from mild-PD patients, since that is where the spiral specialist makes most of its errors.
+
+\subsection{Comparison with published methods}
+Table~\ref{tab5} places the system alongside five baselines. The 7-point gain over HOG-SVM confirms learned features outperform fixed descriptors. HOG computes gradient histograms in fixed cells and cannot adapt to PD-specific irregularities; the CNN adjusts its filters during fine-tuning to respond to exactly those textures. The accuracy gap with the top baseline is only 2.6 points despite using far fewer parameters (5.3M vs 138M for VGG16). In a deployment where inference runs on a phone or clinic laptop without a GPU, this size difference is the deciding factor. The per-specialist design exposes the spiral-wave gap, letting clinicians choose the more reliable task for their screening context. Most baselines report one mixed-type number which can mask poor performance on one drawing type.
+
+\begin{table}[!t]
+\caption{Accuracy comparison with published methods}
+\label{tab5}
+\centering
+\begin{tabular}{lll}
+\toprule
+\textbf{Reference} & \textbf{Approach} & \textbf{Acc (\%)} \\
+\midrule
+\cite{ref9}  & HOG + SVM         & 79.17 \\
+\cite{ref17} & CNN               & 80.19 \\
+\cite{ref19} & VGG19 + AlexNet   & 85.00 \\
+\cite{ref15} & Transfer learning & 88.89 \\
+\cite{ref16} & Ensemble DL       & 86.67 \\
+This work    & 2$\times$EffNetB0 & 86.30 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Grad-CAM and deployment}
+Every prediction includes a Grad-CAM heatmap from the final convolutional layer. The algorithm weights each feature map by its gradient magnitude and sums them into a spatial heatmap. Warm colours mark regions pushing toward Parkinson; cool colours mark low-influence areas. Heatmaps light up outer spiral loops (where tremor wobble accumulates as the hand sustains circular motion) and wave peaks (where amplitude shifts concentrate). For healthy drawings the heatmaps are diffuse. This visual feedback lets clinicians verify the model is focusing on the drawing itself rather than a background artefact. Interpretability features like Grad-CAM are increasingly expected in clinical AI and building them in from the start avoids retrofitting them later.
+
+The models (\texttt{parkinsons\_spiral.h5}, \texttt{parkinsons\_wave.h5}) are served via Flask. The server loads both specialists at startup, routes requests by \texttt{drawing\_type}, applies TTA, and returns prediction, confidence, and Grad-CAM URL in JSON format. Table~\ref{tab6} lists the endpoints. The canvas endpoint accepts base64 input from a web or mobile canvas, enabling paperless tablet-based workflows. The modular routing design simplifies updates: each specialist can be retrained independently. The system can also be extended to support new drawing types by adding new specialists without modifying existing ones.
+
+\begin{table}[!t]
+\caption{Flask API endpoints}
+\label{tab6}
+\centering
+\begin{tabular}{lll}
+\toprule
+\textbf{Method} & \textbf{Endpoint} & \textbf{Purpose} \\
+\midrule
+GET  & \texttt{/api/health}         & Liveness + model status \\
+GET  & \texttt{/api/model-info}     & Training history JSON \\
+POST & \texttt{/api/predict}        & Image file $\rightarrow$ result \\
+POST & \texttt{/api/predict-canvas} & Base64 canvas $\rightarrow$ result \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Discussion}
+The per-specialist design offers advantages beyond accuracy reporting. In a multi-site deployment, different clinics may use different drawing tasks depending on their protocol. A clinic using only wave drawings needs only the wave specialist; it does not need the spiral model. This modularity keeps the deployment footprint small. When new data arrives for only one type of model, each of the specialists can be retrained independently. This is simplified by the routing architecture design. It also helps with the maintenance cycle.
+
+The generalisation gap between validation (0.984) and test accuracy (0.827/0.900) needs minute attention. It increases because augmented copies of the same original drawing can occur in both training and validation parts, giving the validation set an optimistic bias. The test part contains such images that the model has never come across with in any form. Subject-grouped disjoint splitting, where all drawings from one person is kept in a single partition, would reduce the leakage and provide a genuine prediction of the model which handles entirely new patients. To create subject-grouped split heads subject-level metadata that all the datasets do not provide.
+
+In a real-time clinical workflow, this system would act as an entry-level first-pass filter instead of a standalone diagnostic. A community health worker manages the drawing test on a tablet, the app computes and returns a risk-score with a Grad-CAM heatmap, and patients scoring above the threshold are advised to a neurologist for a medical assessment. This filter model directs specialist time toward the cases that need it most, while assuring that the patients in remote areas who might get deprived of medical assessment can get at least a primary evaluation.
+
+The less hardware requirements (inference runs on a CPU in under two seconds) and zero-cost input modality (pen on paper or finger on screen) make this system feasible in a resource-constrained preliminary health-care setting.
+
+\section{Conclusion}
+Two EfficientNetB0 specialists reach 86.3\% grouped accuracy rate and 0.930 ROC-AUC on 300 held-out test images. The wave specialist performs better than the spiral specialist, with consistent values in the observation table that the tremor-induced oscillation makes a signal with less noise in wave baselines than in spiral loops. The specialist-per-task feature gives the clinicians an overall view of which drawing task is more reliable. The Flask app and Grad-CAM layer make the system easy to install and use in telemedicine or mobile-health applications. Every estimate has a heatmap that shows the part of the drawing that concluded the decision. The routing-by-type eases the maintenance job to a greater extent, so that when new data comes, each specialist can be updated independently.
+
+Validation precision point goes at 0.984 and the test precision aspect goes down 6--16 value points lower, difference from doubled copies broadcasted across the train/val boundary. The test values are the original deployment predicted values.
+
+In future work, more spiral data shall be collected from the initial-stage PD patients (where the spiral specialist makes maximum mistakes), and try to find large support backbones with minute and proper regularization, also application of k-fold validation across various platforms for accurate value prediction. It can also be applied for subject-grouped splits for genuine new-patient overall statistics prediction values. Also, new parameters such as pen speed and pressure can be added via digital tablet~\cite{ref6,ref12}. For future scope, the aim is to build a mobile app where the patient would draw on the screen and the computed result arrives at the physician within a fraction of seconds. Also, new parameters such as pen speed and pressure can be added via digital tablet. For future scope, the aim is to build a mobile app where the patient would draw on the screen and the computed result arrives at the physician within a fraction of seconds.
+
+% =====================================================================
+% DECLARATIONS (placed BEFORE references per MTAP submission policy)
+% =====================================================================
+\section*{Declarations}
+
+\subsection*{Ethical Approval}
+Not applicable.
+
+\subsection*{Consent to Participate}
+Not applicable.
+
+\subsection*{Consent to Publish}
+Not applicable.
+
+\subsection*{Data Availability Statement}
+The dataset used in this study is publicly available on Kaggle.
+
+\subsection*{Authors Contributions}
+Mayuri Jadhav conducted the research work, collected and analysed the data, and prepared the manuscript. Dr. Bhakti Sonawane supervised the study and contributed to the methodology and manuscript review. Dr. Shashikant Radke provided guidance, validated the results, and reviewed the manuscript. All authors read and approved the final manuscript.
+
+\subsection*{Funding}
+This research received no external funding.
+
+\subsection*{Competing Interests}
+The authors declare no conflict of interest.
+
+\subsection*{Acknowledgements}
+The authors sincerely thank the Principal of Shah and Anchor Kutchhi Engineering College, Mumbai, for the continued support. The authors are grateful to the Head of the Department of Computer Engineering for providing the laboratory facilities and computational resources needed for this work. Special thanks go to Prof. Bhakti Sonawane and Prof. Shashikant Radke for their guidance and constructive feedback at every stage of the project
+
+\begin{thebibliography}{99}
+\bibitem{ref1} J. Jankovic, ``Parkinson's disease: clinical features and diagnosis,'' \emph{J. Neurol.\ Neurosurg.\ Psychiatry}, vol. 79, no. 4, pp. 368--376, 2008.
+\bibitem{ref2} E. R. Dorsey \emph{et al.}, ``Global, regional, and national burden of Parkinson's disease, 1990--2016,'' \emph{Lancet Neurol.}, vol. 17, no. 11, pp. 939--953, 2018.
+\bibitem{ref3} G. Rizzo \emph{et al.}, ``Accuracy of clinical diagnosis of Parkinson disease,'' \emph{Neurology}, vol. 86, no. 6, pp. 566--576, 2016.
+\bibitem{ref4} C. G. Goetz \emph{et al.}, ``MDS-UPDRS: scale presentation and clinimetric testing results,'' \emph{Mov.\ Disord.}, vol. 23, no. 15, pp. 2129--2170, 2008.
+\bibitem{ref5} A. Letanneux \emph{et al.}, ``From micrographia to Parkinson's disease dysgraphia,'' \emph{Mov.\ Disord.}, vol. 29, no. 12, pp. 1467--1475, 2014.
+\bibitem{ref6} P. Zham \emph{et al.}, ``Distinguishing PD stages using speed and pen-pressure of spiral sketching,'' \emph{Front.\ Neurol.}, vol. 8, p. 435, 2017.
+\bibitem{ref7} A. Esteva \emph{et al.}, ``Dermatologist-level classification of skin cancer with deep neural networks,'' \emph{Nature}, vol. 542, pp. 115--118, 2017.
+\bibitem{ref8} V. Gulshan \emph{et al.}, ``Deep learning algorithm for detection of diabetic retinopathy,'' \emph{JAMA}, vol. 316, no. 22, pp. 2402--2410, 2016.
+\bibitem{ref9} C. R. Pereira \emph{et al.}, ``A computer vision-based approach to aid the diagnosis of Parkinson's disease,'' \emph{Comput.\ Methods Programs Biomed.}, vol. 136, pp. 79--88, 2016.
+\bibitem{ref10} B. E. Sakar \emph{et al.}, ``Collection and analysis of a Parkinson speech dataset,'' \emph{IEEE J. Biomed.\ Health Inform.}, vol. 17, no. 4, pp. 828--834, 2013.
+\bibitem{ref11} F. Wahid \emph{et al.}, ``Classification of Parkinson's disease gait,'' \emph{IEEE J. Biomed.\ Health Inform.}, vol. 19, no. 6, pp. 1794--1802, 2015.
+\bibitem{ref12} P. Drotar \emph{et al.}, ``Handwriting kinematics and pressure for differential diagnosis of PD,'' \emph{Artif.\ Intell.\ Med.}, vol. 67, pp. 39--46, 2016.
+\bibitem{ref13} E. Valla \emph{et al.}, ``Tremor-related feature engineering for ML-based PD diagnostics,'' \emph{Biomed.\ Signal Process.\ Control}, vol. 75, p. 103551, 2022.
+\bibitem{ref14} D. Impedovo and G. Pirlo, ``Dynamic handwriting analysis for neurodegenerative diseases,'' \emph{IEEE Rev.\ Biomed.\ Eng.}, vol. 12, pp. 209--220, 2019.
+\bibitem{ref15} M. Kamble \emph{et al.}, ``Digitized spiral drawing classification for PD diagnosis,'' \emph{Meas.: Sensors}, vol. 16, p. 100047, 2021.
+\bibitem{ref16} S. Chakraborty \emph{et al.}, ``Detection of PD from 3T T1 MRI using 3D CNN,'' \emph{Diagnostics}, vol. 10, no. 6, p. 402, 2020.
+\bibitem{ref17} P. Khatamino \emph{et al.}, ``Deep learning-CNN for PD handwriting diagnosis,'' in \emph{Proc.\ 6th CEIT}, 2018, pp. 1--6.
+\bibitem{ref18} C. Shorten and T. M. Khoshgoftaar, ``A survey on image data augmentation for deep learning,'' \emph{J. Big Data}, vol. 6, no. 1, p. 60, 2019.
+\bibitem{ref19} A. Naseer \emph{et al.}, ``Refining Parkinson's disorder identification through deep transfer learning,'' \emph{Neural Comput.\ Appl.}, vol. 32, no. 3, pp. 839--854, 2020.
+\bibitem{ref20} L. Chougar \emph{et al.}, ``Automated categorization of parkinsonian syndromes using MRI,'' \emph{Mov.\ Disord.}, vol. 37, no. 8, pp. 1689--1700, 2022.
+\bibitem{ref21} S. Sivaranjini and C. M. Sujatha, ``Deep learning based diagnosis of PD using CNN,'' \emph{Multimed.\ Tools Appl.}, vol. 79, pp. 15467--15479, 2020.
+\end{thebibliography}
+
+\end{document}

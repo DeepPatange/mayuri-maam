@@ -1,0 +1,204 @@
+\begin{appendices}
+
+\chapter{Software Architecture and Code Listings}
+\label{cha:appendix-software}
+
+\section{Repository Structure}
+
+The complete source code accompanying this dissertation is organised as
+follows:
+
+\begin{verbatim}
+mayuri/
+|-- augmented_hw_dataset/        # pre-split, pre-augmented training data
+|   |-- spiral/{training,validation,testing}/{healthy,parkinson}/
+|   `-- wave/{training,validation,testing}/{healthy,parkinson}/
+|-- backend/
+|   |-- app.py                   # Flask REST API + SPA fallback
+|   |-- config.py                # Paths, image size, deployment constants
+|   |-- requirements.txt
+|   |-- model/
+|   |   |-- train_per_type.py            # Trainer for both specialists
+|   |   |-- parkinsons_spiral.h5         # Spiral specialist weights
+|   |   |-- parkinsons_wave.h5           # Wave specialist weights
+|   |   |-- training_history_per_type.json
+|   |   `-- class_indices.json
+|   `-- utils/
+|       |-- preprocessing.py
+|       `-- grad_cam.py
+|-- frontend/                    # React SPA built with Vite
+|-- report/                      # This LaTeX report
+`-- logs/                        # Training logs (parsed by make_figures.py)
+\end{verbatim}
+
+\section{Training Driver --- \texttt{train\_per\_type.py}}
+
+The training driver below is the single command that produces both
+specialists. It is fully deterministic given the fixed random seed.
+
+\begin{lstlisting}[language=Python, basicstyle=\ttfamily\scriptsize]
+# Excerpt of backend/model/train_per_type.py (~190 lines total).
+# The full file is reproducible end-to-end on a laptop CPU
+# in approximately 15-20 minutes for both specialists.
+
+PHASE1_EPOCHS    = 25
+PHASE2_EPOCHS    = 40
+UNFREEZE_LAST_N  = 30
+BATCH_SIZE       = 16
+SEED             = 42
+
+def build_model():
+    base = EfficientNetB0(weights="imagenet", include_top=False,
+                          input_shape=(IMG_SIZE, IMG_SIZE, 3))
+    base.trainable = False
+    x = base.output
+    x = GlobalAveragePooling2D()(x)
+    x = BatchNormalization()(x); x = Dropout(0.4)(x)
+    x = Dense(256, activation="relu")(x)
+    x = BatchNormalization()(x); x = Dropout(0.4)(x)
+    out = Dense(1, activation="sigmoid")(x)
+    return Model(inputs=base.input, outputs=out), base
+
+def train_one(drawing):
+    X_tr, y_tr   = load_split(drawing, "training")
+    X_val, y_val = load_split(drawing, "validation")
+    X_te,  y_te  = load_split(drawing, "testing")
+    train_gen, val_gen = make_train_gen(X_tr, y_tr), make_val_gen(X_val, y_val)
+    model, base = build_model()
+    callbacks = [
+        EarlyStopping("val_loss", patience=10, restore_best_weights=True),
+        ReduceLROnPlateau("val_loss", factor=0.5, patience=4, min_lr=1e-7),
+        ModelCheckpoint(MODEL_PATH(drawing), monitor="val_accuracy",
+                        save_best_only=True),
+    ]
+    # Phase 1: head only
+    model.compile(Adam(1e-3), "binary_crossentropy", metrics=["accuracy"])
+    model.fit(train_gen, validation_data=val_gen, epochs=PHASE1_EPOCHS,
+              callbacks=callbacks)
+    # Phase 2: fine-tune last 30 backbone layers
+    base.trainable = True
+    for layer in base.layers[:-UNFREEZE_LAST_N]:
+        layer.trainable = False
+    model.compile(Adam(1e-5), "binary_crossentropy", metrics=["accuracy"])
+    model.fit(train_gen, validation_data=val_gen, epochs=PHASE2_EPOCHS,
+              callbacks=callbacks)
+    # Evaluate with 4-view TTA on the held-out test set
+    return evaluate_tta(model, X_te, y_te)
+\end{lstlisting}
+
+\section{Inference: Four-View TTA Helper}
+
+\begin{lstlisting}[language=Python, basicstyle=\ttfamily\scriptsize]
+# Excerpt of backend/app.py.
+def predict_with_tta(model, img_array):
+    """4-view TTA: raw + h-flip + v-flip + h+v-flip, averaged."""
+    views = [
+        img_array,
+        img_array[:, :, ::-1, :],   # horizontal flip
+        img_array[:, ::-1, :, :],   # vertical flip
+        img_array[:, ::-1, ::-1, :],
+    ]
+    probs = [float(model.predict(v, verbose=0)[0][0]) for v in views]
+    confidence = float(np.mean(probs))
+    if confidence > 0.5:
+        return "parkinson", confidence
+    return "healthy", 1.0 - confidence
+\end{lstlisting}
+
+\section{Deployment Topology}
+
+The system is served by a single gunicorn master with one TensorFlow
+worker and four threads. The same Flask process serves the production
+React bundle from a SPA fallback route, so the entire system is
+accessible at one URL (\texttt{http://localhost:5001}) without an
+external reverse proxy or a separate static-file server.
+
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
+cd backend
+gunicorn --bind 127.0.0.1:5001 \
+         --workers 1 --threads 4 --timeout 180 \
+         app:app
+\end{lstlisting}
+
+The \texttt{--preload} flag is intentionally \emph{not} used, because
+TensorFlow does not tolerate the fork that gunicorn performs when models
+are loaded in the master and then inherited by workers; each worker
+therefore initialises its own TensorFlow session.
+
+\chapter{Deployed User Interface}
+\label{cha:appendix-ui}
+
+The following screenshots document the live, deployed Parkinson's
+detection system as accessible at \texttt{http://localhost:5001}.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.85\textwidth]{figures/ui/ui_home.png}
+    \caption{Home page.}
+    \label{fig:ui-home}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.85\textwidth]{figures/ui/ui_predict_page.png}
+    \caption{Prediction entry page.}
+    \label{fig:ui-predict}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.85\textwidth]{figures/ui/ui_architecture.png}
+    \caption{Model architecture page.}
+    \label{fig:ui-architecture}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.85\textwidth]{figures/ui/ui_result_spiral.png}
+    \caption{Spiral prediction result with Grad-CAM.}
+    \label{fig:ui-result-spiral}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.85\textwidth]{figures/ui/ui_result_wave.png}
+    \caption{Wave prediction result with Grad-CAM.}
+    \label{fig:ui-result-wave}
+\end{figure}
+
+\chapter{Reproducibility}
+\label{cha:appendix-repro}
+
+To reproduce the experiments and the figures in this dissertation from a
+clean checkout of the repository, run the following commands in order:
+
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
+# 1. Install Python dependencies (Python 3.9, TensorFlow 2.16.x)
+cd backend
+pip install -r requirements.txt
+
+# 2. Retrain both specialists (15-20 minutes on a laptop CPU)
+python3 backend/model/train_per_type.py
+
+# 3. Regenerate all PNG figures used in this report
+python3 report/make_figures.py
+
+# 4. Compile the dissertation
+cd report
+tectonic thesis.tex          # produces thesis.pdf
+
+# 5. Run the live application
+cd ..
+cd frontend && npm install && npm run build && cd ..
+cd backend
+gunicorn --bind 127.0.0.1:5001 --workers 1 --threads 4 --timeout 180 app:app
+# Open http://localhost:5001 in a browser.
+\end{lstlisting}
+
+The fixed random seed (\texttt{SEED=42}) makes the data ordering
+deterministic; the absolute weights of the trained models will differ
+slightly between runs because of nondeterminism in cuDNN and CPU thread
+ordering, but the headline metrics should fall within
+$\pm 1$~percentage point of the values reported in Chapter~\ref{cha:results}.
+
+\end{appendices}

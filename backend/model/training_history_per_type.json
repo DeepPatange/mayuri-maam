@@ -1,0 +1,73 @@
+{
+  "strategy": "per-drawing-type specialists + 4-view TTA",
+  "per_type": {
+    "spiral": {
+      "drawing": "spiral",
+      "model_path": "backend/model/parkinsons_spiral.h5",
+      "metrics": {
+        "accuracy": 0.8266666666666667,
+        "precision": 0.8181818181818182,
+        "recall": 0.84,
+        "f1_score": 0.8289473684210527,
+        "roc_auc": 0.8913777777777778
+      },
+      "confusion_matrix": [
+        [
+          61,
+          14
+        ],
+        [
+          12,
+          63
+        ]
+      ],
+      "train_size": 288,
+      "val_size": 72,
+      "test_size": 150
+    },
+    "wave": {
+      "drawing": "wave",
+      "model_path": "backend/model/parkinsons_wave.h5",
+      "metrics": {
+        "accuracy": 0.9,
+        "precision": 0.9054054054054054,
+        "recall": 0.8933333333333333,
+        "f1_score": 0.8993288590604027,
+        "roc_auc": 0.9685333333333334
+      },
+      "confusion_matrix": [
+        [
+          68,
+          7
+        ],
+        [
+          8,
+          67
+        ]
+      ],
+      "train_size": 288,
+      "val_size": 72,
+      "test_size": 150
+    }
+  },
+  "combined_test": {
+    "metrics": {
+      "accuracy": 0.8633333333333333,
+      "precision": 0.8609271523178808,
+      "recall": 0.8666666666666667,
+      "f1_score": 0.8637873754152824,
+      "roc_auc": 0.9304888888888889
+    },
+    "confusion_matrix": [
+      [
+        129,
+        21
+      ],
+      [
+        20,
+        130
+      ]
+    ],
+    "test_size": 300
+  }
+}

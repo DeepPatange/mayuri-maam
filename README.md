@@ -2,18 +2,30 @@
 
 **Project by: Mayuri** | M.Tech Project 2026
 
-A full-stack web application that uses EfficientNetB0 (transfer learning) to detect Parkinson's disease from hand-drawn spiral and wave images with 90%+ accuracy.
+A full-stack web application that uses two EfficientNetB0 specialists (one for spiral drawings, one for wave drawings) with transfer learning and test-time augmentation to detect Parkinson's disease from hand-drawn images.
+
+Current held-out test performance (300 images, spiral + wave combined):
+
+| Metric | Value |
+|---|---:|
+| Accuracy | 0.863 |
+| Precision | 0.861 |
+| Recall | 0.867 |
+| F1 | 0.864 |
+| ROC-AUC | 0.930 |
+
+Per-type: spiral specialist 0.827 acc / 0.891 AUC, wave specialist 0.900 acc / 0.969 AUC.
 
 ---
 
 ## Features
 
-- **AI-Powered Prediction** - Upload spiral/wave drawings for instant Parkinson's detection
-- **Interactive Drawing Canvas** - Draw spirals directly in the browser
-- **Grad-CAM Visualization** - See which regions the AI focuses on
-- **Confidence Gauge** - Animated confidence score display
-- **Model Performance Dashboard** - Training curves, confusion matrix, metrics
-- **Modern UI** - Dark-themed, animated React frontend
+- **AI-powered prediction** — upload a spiral/wave drawing and get a classification + confidence score
+- **Specialist routing** — the backend picks the right model based on the drawing type submitted
+- **4-view test-time augmentation** — raw + horizontal flip + vertical flip + both, averaged
+- **Interactive drawing canvas** — draw directly in the browser
+- **Grad-CAM visualisation** — heatmap showing what the model looked at
+- **Model performance dashboard** — training curves, confusion matrix, metrics
 
 ---
 
@@ -21,11 +33,11 @@ A full-stack web application that uses EfficientNetB0 (transfer learning) to det
 
 | Layer | Technology |
 |-------|-----------|
-| **Frontend** | React 18, Tailwind CSS, Framer Motion, Recharts, Vite |
-| **Backend** | Python, Flask, Flask-CORS |
-| **ML Model** | TensorFlow/Keras, EfficientNetB0 (Transfer Learning) |
-| **Visualization** | Grad-CAM, OpenCV |
-| **Data Science** | NumPy, Scikit-learn, Pillow |
+| Frontend | React 18, Tailwind CSS, Framer Motion, Vite |
+| Backend | Python, Flask, Flask-CORS |
+| ML Model | TensorFlow / Keras, EfficientNetB0 (two specialists) |
+| Visualisation | Grad-CAM, OpenCV |
+| Data | NumPy, Scikit-learn, Pillow |
 
 ---
 
@@ -33,21 +45,25 @@ A full-stack web application that uses EfficientNetB0 (transfer learning) to det
 
 ```
 mayuri/
-├── backend/              # Flask API server
-│   ├── app.py            # REST API endpoints
-│   ├── config.py         # Configuration
+├── augmented_hw_dataset/       # Pre-split, pre-augmented training data
+│   ├── spiral/{training,validation,testing}/{healthy,parkinson}/
+│   └── wave/{training,validation,testing}/{healthy,parkinson}/
+├── backend/
+│   ├── app.py                  # Flask API (loads both specialists, TTA on predict)
+│   ├── config.py               # Paths + constants
+│   ├── requirements.txt
 │   ├── model/
-│   │   └── train_model.py # Training pipeline
+│   │   ├── train_per_type.py          # Trainer for the two specialists
+│   │   ├── parkinsons_spiral.h5       # Spiral specialist
+│   │   ├── parkinsons_wave.h5         # Wave specialist
+│   │   ├── training_history_per_type.json
+│   │   └── class_indices.json
 │   └── utils/
 │       ├── preprocessing.py
 │       └── grad_cam.py
-├── frontend/             # React application
-│   └── src/
-│       ├── components/   # Reusable UI components
-│       └── pages/        # Page components
-├── dataset/              # Dataset scripts
-├── notebooks/            # Original Jupyter notebook
-└── output/               # Screenshots
+├── frontend/                   # Standalone React app (calls /api/*)
+├── src/                        # Root Vite SPA (design surface)
+└── index.html
 ```
 
 ---
@@ -55,12 +71,11 @@ mayuri/
 ## Setup & Run
 
 ### Prerequisites
-- Python 3.9+
+- Python 3.9+ (TensorFlow 2.16.x)
 - Node.js 18+
 - pip, npm
 
-### 1. Install Dependencies
-
+### 1. Install dependencies
 ```bash
 # Backend
 cd backend
@@ -71,76 +86,75 @@ cd ../frontend
 npm install
 ```
 
-### 2. Prepare Dataset
+### 2. (Optional) Retrain the models
+The repo ships with pre-trained specialists in `backend/model/`. To retrain on `augmented_hw_dataset/`:
 
-Download datasets from Kaggle:
-- [Parkinson Disease Spiral Drawings](https://www.kaggle.com/datasets/team-ai/parkinson-disease-spiral-drawings)
-- [Parkinson's Drawings](https://www.kaggle.com/datasets/kmader/parkinsons-drawings)
-
-Extract into `dataset/` folder, then:
 ```bash
-cd dataset
-python combine_datasets.py
+python3 backend/model/train_per_type.py
 ```
 
-Or simply extract the included `drawings.zip` in the project root.
+Training takes ~15–20 minutes on CPU for both specialists combined. Outputs:
+- `backend/model/parkinsons_spiral.h5`
+- `backend/model/parkinsons_wave.h5`
+- `backend/model/training_history_per_type.json`
 
-### 3. Train the Model
-
+### 3. Start the app
 ```bash
+# Terminal 1: Backend (port 5001)
 cd backend
-python model/train_model.py
-```
-
-### 4. Start the Application
-
-```bash
-# Terminal 1: Backend (port 5000)
-cd backend
-python app.py
+python3 app.py
 
 # Terminal 2: Frontend (port 5173)
 cd frontend
 npm run dev
 ```
 
-Open http://localhost:5173 in your browser.
+Open http://localhost:5173.
 
 ---
 
 ## Model Architecture
 
-**EfficientNetB0 + Transfer Learning**
+Two EfficientNetB0 specialists (one per drawing type), each trained with a two-phase transfer-learning schedule:
 
 ```
-EfficientNetB0 (ImageNet weights, frozen)
-    -> GlobalAveragePooling2D
-    -> BatchNormalization -> Dropout(0.3)
-    -> Dense(256, ReLU)
-    -> BatchNormalization -> Dropout(0.3)
-    -> Dense(1, Sigmoid)
+EfficientNetB0 (ImageNet weights)
+    → GlobalAveragePooling2D
+    → BatchNormalization → Dropout(0.4)
+    → Dense(256, ReLU)
+    → BatchNormalization → Dropout(0.4)
+    → Dense(1, Sigmoid)
 ```
 
-**Training Strategy:**
-- Phase 1: Train classification head only (lr=1e-3, 20 epochs)
-- Phase 2: Fine-tune last 20 layers (lr=1e-5, 30 epochs)
-- Data augmentation: rotation, shifts, shear, zoom, flips, brightness
+- **Phase 1** — head only, LR 1e-3, 25 epochs
+- **Phase 2** — last 30 base-model layers unfrozen, LR 1e-5, up to 40 epochs
+- **Inference** — 4-view TTA (raw + h-flip + v-flip + both) averaged per prediction
+- **Selection** — `ModelCheckpoint(val_accuracy)` + `EarlyStopping(val_loss)` + `ReduceLROnPlateau`
 
 ---
 
-## Key Improvements Over Original
+## API
 
-| Aspect | Before | After |
-|--------|--------|-------|
-| Model | 2-layer CNN from scratch | EfficientNetB0 transfer learning |
-| Dataset | 72 training images | 1000+ combined images |
-| Accuracy | ~50% (random) | 90%+ |
-| Interface | Jupyter notebook only | Full-stack web app |
-| Interpretability | None | Grad-CAM heatmaps |
-| Input method | File path only | Upload + draw in browser |
+| Method | Path | Body |
+|---|---|---|
+| GET | `/api/health` | — |
+| GET | `/api/model-info` | — (returns `training_history_per_type.json`) |
+| POST | `/api/predict` | `multipart/form-data` with `image` file + `drawing_type` (`spiral` or `wave`) |
+| POST | `/api/predict-canvas` | JSON `{ image_data: base64, drawing_type: 'spiral' \| 'wave' }` |
+
+Response:
+```json
+{
+  "prediction": "parkinson" | "healthy",
+  "confidence": 0.0 - 1.0,
+  "drawing_type": "spiral" | "wave",
+  "original_url": "/api/static/...",
+  "grad_cam_url": "/api/static/..."
+}
+```
 
 ---
 
 ## Author
 
-**Mayuri** - M.Tech Project, Parkinson's Disease Prediction Using Deep Learning
+**Mayuri** — M.Tech Project, Parkinson's Disease Prediction Using Deep Learning

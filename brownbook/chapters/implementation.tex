@@ -1,0 +1,235 @@
+\chapter{Implementation Details}
+\label{cha:implementation}
+
+This chapter describes how the design of \Cref{cha:proposed} was implemented: the development environment, the structure of the project, each module in turn, the deployment procedure and screenshots of the running application.
+
+\section{Development Environment}
+\label{sec:env}
+
+The system was developed on a macOS laptop with Python~3.9 and TensorFlow/Keras for the machine-learning components and Node.js with Vite for the front-end. Both specialists were trained on the laptop CPU without a GPU: a Phase-1 epoch took about $3$--$4$ seconds and a Phase-2 epoch about $4$--$5$ seconds (18 steps of batch size 16), so a complete run of both specialists finished in a few minutes. Git was used for version control.
+
+\section{Project Structure}
+\label{sec:structure-code}
+
+The repository is organised into four parts --- data, backend, front-end and documentation --- as shown in \Cref{fig:tree}.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[font=\small,
+  root/.style={draw, very thick, rounded corners=4pt, fill=blue!14, align=center,
+               text width=4.6cm, minimum height=0.9cm, inner sep=4pt},
+  mod/.style={draw, thick, rounded corners=4pt, align=left, text width=3.0cm,
+              inner sep=6pt, minimum height=3.4cm, anchor=north},
+  bus/.style={thick}]
+
+  \node[root] (r) at (0,0) {\textbf{\texttt{mayuri/}}\\project root};
+
+  \node[mod, fill=yellow!16] (d) at (-5.6,-1.55)
+    {\textbf{\texttt{\footnotesize augmented\_}}\\\textbf{\texttt{\footnotesize hw\_dataset/}}\\[3pt]
+     {\scriptsize \texttt{spiral/} and \texttt{wave/}\\
+      each with \texttt{training},\\ \texttt{validation}, \texttt{testing}\\
+      each split into \texttt{healthy}\\ and \texttt{parkinson}\\[2pt]
+      1{,}020 images}};
+
+  \node[mod, fill=green!14] (b) at (-1.87,-1.55)
+    {\textbf{\texttt{backend/}}\\[3pt]
+     {\scriptsize \texttt{app.py} --- REST API\\
+      \texttt{config.py} --- paths\\
+      \texttt{model/} --- trainer,\\ \quad two \texttt{.h5} specialists,\\ \quad history JSON\\
+      \texttt{utils/} --- preprocessing,\\ \quad Grad-CAM}};
+
+  \node[mod, fill=red!12] (f) at (1.87,-1.55)
+    {\textbf{\texttt{frontend/}}\\[3pt]
+     {\scriptsize \texttt{src/pages/}\\
+      \texttt{src/components/}\\
+      \texttt{src/hooks/}\\
+      \texttt{src/api/}\\
+      \texttt{dist/} --- production\\ \quad build served by Flask}};
+
+  \node[mod, fill=gray!10] (o) at (5.6,-1.55)
+    {\textbf{documentation}\\[3pt]
+     {\scriptsize \texttt{logs/} --- training logs\\
+      \texttt{brownbook/} --- this\\ \quad report\\
+      \texttt{ieee\_paper/} --- the\\ \quad research paper\\
+      \texttt{dataset\_release/}}};
+
+  \draw[bus] (r.south) -- (0,-1.05);
+  \draw[bus] (-5.6,-1.05) -- (5.6,-1.05);
+  \foreach \n in {d,b,f,o} \draw[bus, -{Stealth[length=2.4mm]}] (\n.north |- 0,-1.05) -- (\n.north);
+\end{tikzpicture}
+\caption{Structure of the project repository.}
+\label{fig:tree}
+\end{figure}
+
+\section{Modules and Description}
+\label{sec:modules}
+
+\subsection{Configuration and Data Modules}
+
+\texttt{backend/config.py} centralises every path and constant so that the trainer, the API and the utilities agree: the two model paths, the training-history path, the input size (\texttt{IMG\_SIZE = 224}), the dataset directory, the upload and static folders, the allowed extensions (PNG, JPG, JPEG, BMP, WEBP) and the 10\,MB upload limit.
+
+In the data module, \texttt{load\_split(drawing, split)} reads every image of one split of one drawing type, converts it to RGB, resizes it to $224\times224$ and stacks the results into a NumPy array with labels $0$ (healthy) and $1$ (parkinson). Files are read in sorted order, so the data order is deterministic. Two Keras \texttt{ImageDataGenerator} objects are built: the training generator applies EfficientNet preprocessing plus the light online augmentation of \Cref{sec:dataset}, while the validation generator only preprocesses and does not shuffle.
+
+\subsection{Model and Training Module}
+
+\texttt{build\_model()} loads EfficientNetB0 with ImageNet weights and no top layer, freezes it and attaches the classification head. \texttt{train\_one(drawing)} then runs the two-phase schedule under three callbacks: \texttt{EarlyStopping} (validation loss, patience 10, restoring the best weights), \texttt{ReduceLROnPlateau} (halving the rate after 4 epochs without improvement) and \texttt{ModelCheckpoint} (saving the best validation accuracy). Because the same checkpoint callback is shared by both phases, the saved model is the best of the entire run.
+
+\begin{lstlisting}[caption={Model construction and the two-phase schedule (excerpt of \texttt{train\_per\_type.py}).}, label={lst:train}]
+def build_model():
+    base = EfficientNetB0(weights="imagenet", include_top=False,
+                          input_shape=(IMG_SIZE, IMG_SIZE, 3))
+    base.trainable = False
+    x = GlobalAveragePooling2D()(base.output)
+    x = BatchNormalization()(x); x = Dropout(0.4)(x)
+    x = Dense(256, activation="relu")(x)
+    x = BatchNormalization()(x); x = Dropout(0.4)(x)
+    out = Dense(1, activation="sigmoid")(x)
+    return Model(inputs=base.input, outputs=out), base
+
+# Phase 1: head only
+model.compile(optimizer=Adam(1e-3), loss="binary_crossentropy",
+              metrics=["accuracy"])
+model.fit(train_gen, epochs=25, validation_data=val_gen, callbacks=callbacks)
+
+# Phase 2: unfreeze the last 30 backbone layers
+base.trainable = True
+for layer in base.layers[:-30]:
+    layer.trainable = False
+model.compile(optimizer=Adam(1e-5), loss="binary_crossentropy",
+              metrics=["accuracy"])
+model.fit(train_gen, epochs=40, validation_data=val_gen, callbacks=callbacks)
+\end{lstlisting}
+
+\subsection{Evaluation Module}
+
+Evaluation applies four-view TTA to the whole test set in a vectorised form, thresholds the averaged probabilities at $0.5$ and computes accuracy, precision, recall, F1, ROC-AUC and the confusion matrix with scikit-learn. After both specialists are evaluated, their predictions are pooled for the combined figures. Everything is written to \texttt{training\_history\_per\_type.json}, which the API serves to the Model Info page and which the reporting scripts read to regenerate every figure in this report.
+
+\subsection{Preprocessing and Grad-CAM Modules}
+
+\texttt{preprocessing.py} provides the two functions the API uses: \texttt{preprocess\_\allowbreak image(path)} loads a file, converts it to RGB, resizes it, adds a batch dimension and applies EfficientNet normalisation, while \texttt{preprocess\_\allowbreak canvas\_\allowbreak image(base64)} additionally strips the data-URL prefix and inverts the colours.
+
+\texttt{grad\_cam.py} implements \Cref{eq:gradcam-weights,eq:gradcam}. It searches the model --- including the nested backbone --- for the last \texttt{Conv2D} layer, builds an auxiliary Keras model returning both that layer's activations and the prediction, and differentiates with \texttt{tf.GradientTape}. The resulting map is resized, coloured with OpenCV's JET colour map, blended with the input and saved under a random file name. Every error is caught and \texttt{None} returned, so a failure in the explanation never blocks a prediction (NFR3).
+
+\subsection{Backend API Module}
+
+\texttt{backend/app.py} is a Flask application with CORS enabled on \texttt{/api/*}. At import time it loads both specialists into a dictionary keyed by drawing type, so they are ready before the first request. \texttt{resolve\_drawing\_type()} normalises the requested type and falls back to \emph{spiral}. Uploads are validated, saved under a random UUID name, preprocessed, classified with TTA and explained with Grad-CAM; a resized copy of the original is kept for display, the temporary upload is deleted and a JSON response is returned. \Cref{tab:api} lists the endpoints.
+
+\begin{table}[htbp]
+    \centering
+    \caption{REST API endpoints.}
+    \label{tab:api}
+    \renewcommand{\arraystretch}{1.2}
+    \begin{tabular}{>{\raggedright\arraybackslash}p{1.3cm}>{\raggedright\arraybackslash}p{4.0cm}>{\raggedright\arraybackslash}p{9.2cm}}
+        \toprule
+        \textbf{Method} & \textbf{Endpoint} & \textbf{Description} \\
+        \midrule
+        GET  & \texttt{/api/health}         & Liveness check; lists the loaded specialists. \\
+        GET  & \texttt{/api/model-info}     & Returns the training-history JSON (per-type and combined metrics, confusion matrices). \\
+        POST & \texttt{/api/predict}        & Multipart form with an \texttt{image} file and \texttt{drawing\_type}; returns prediction, confidence and image URLs. \\
+        POST & \texttt{/api/predict-canvas} & JSON with base64 \texttt{image\_data} and \texttt{drawing\_type}; same response. \\
+        GET  & \texttt{/api/static/<file>}  & Serves generated originals and heat maps. \\
+        GET  & \texttt{/}, \texttt{/<path>} & Serves the built React SPA with an \texttt{index.html} fallback. \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\begin{lstlisting}[caption={Specialist routing and four-view TTA in the prediction endpoint (excerpt of \texttt{app.py}).}, label={lst:api}]
+def predict_with_tta(model, img_array):
+    views = [img_array, img_array[:, :, ::-1, :],
+             img_array[:, ::-1, :, :], img_array[:, ::-1, ::-1, :]]
+    probs = [float(model.predict(v, verbose=0)[0][0]) for v in views]
+    confidence = float(np.mean(probs))
+    if confidence > 0.5:
+        return "parkinson", confidence
+    return "healthy", 1.0 - confidence
+
+@app.route("/api/predict", methods=["POST"])
+def predict():
+    drawing_type = resolve_drawing_type(request.form.get("drawing_type"))
+    model = MODELS.get(drawing_type)                 # route to the specialist
+    if model is None:
+        return jsonify({"error": f"{drawing_type} model not loaded."}), 503
+    img_array = preprocess_image(filepath)
+    label, confidence = predict_with_tta(model, img_array)
+    grad_cam_filename = generate_grad_cam(model, img_array, filepath)
+    os.remove(filepath)
+    return jsonify({"prediction": label, "confidence": confidence,
+                    "drawing_type": drawing_type, "grad_cam_url": ...})
+\end{lstlisting}
+
+\subsection{Front-End Module}
+
+The front-end is a React~19 single-page application built with Vite and styled with Tailwind CSS. React Router provides the four routes, Framer Motion the page transitions, Recharts the metric charts and axios the HTTP calls. The API base URL comes from \texttt{VITE\_API\_URL} and is empty in production, so the application calls the same origin that served it. \Cref{tab:frontend} lists the pages and the main components.
+
+\begin{table}[htbp]
+\centering
+\caption{Front-end pages and components.}
+\label{tab:frontend}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{>{\raggedright\arraybackslash}p{4.2cm}>{\raggedright\arraybackslash}p{10.3cm}}
+\toprule
+\textbf{Page / component} & \textbf{Responsibility} \\
+\midrule
+\texttt{HomePage} & Overview and headline statistics with animated counters. \\
+\texttt{PredictPage} & Drawing-type selector, image upload, \emph{Analyze} button and result panel. \\
+\texttt{ModelInfoPage} & Fetches \texttt{/api/model-info} and shows the metrics and confusion matrices. \\
+\texttt{AboutPage} & Background on PD, the drawing tests and the method. \\
+\texttt{ImageUploader} & Drag-and-drop upload with preview. \\
+\texttt{PredictionResult} & Predicted class, confidence gauge, heat map and medical disclaimer. \\
+\texttt{GradCamViewer} & Original image beside its Grad-CAM overlay. \\
+\texttt{usePrediction} & Hook managing loading, result and error state. \\
+\texttt{predictionApi} & axios wrappers for the four endpoints. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Deployment}
+\label{sec:deployment}
+
+For production the front-end is compiled with \texttt{npm run build} into \texttt{frontend/dist}, which the Flask application serves through its SPA fallback route, so the whole system runs on a single port without a separate web server:
+
+\begin{lstlisting}[language=bash, numbers=none, caption={Production start command.}, label={lst:gunicorn}]
+cd frontend && npm install && npm run build && cd ../backend
+gunicorn --bind 127.0.0.1:5001 --workers 1 --threads 4 --timeout 180 app:app
+\end{lstlisting}
+
+One worker with four threads is used because TensorFlow models are memory-heavy and TensorFlow is unreliable when a pre-loaded process is forked; the \texttt{--preload} option is therefore avoided and the worker loads its own models. The long timeout covers the first request, which includes TensorFlow graph initialisation.
+
+\section{Snapshots of the Deployed Application}
+\label{sec:snapshots}
+
+\Cref{fig:ui-pages} shows the home page and the prediction page. The user selects the drawing type, drops or browses for an image and clicks \emph{Analyze}.
+
+\begin{figure}[htbp]
+    \centering
+    \begin{subfigure}{0.48\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{figures/ui/ui_home.png}
+        \caption{Home page}
+    \end{subfigure}\hfill
+    \begin{subfigure}{0.48\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{figures/ui/ui_predict_page.png}
+        \caption{Prediction page}
+    \end{subfigure}
+    \caption{Home and prediction pages of the web application.}
+    \label{fig:ui-pages}
+\end{figure}
+
+\Cref{fig:ui-results} shows results for a PD spiral and a PD wave. Each result panel gives the predicted class, a confidence gauge and the original image beside its Grad-CAM overlay, with the disclaimer that the prediction is not a medical diagnosis.
+
+\begin{figure}[htbp]
+    \centering
+    \begin{subfigure}{0.48\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{figures/ui/ui_result_spiral.png}
+        \caption{Spiral drawing}
+    \end{subfigure}\hfill
+    \begin{subfigure}{0.48\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{figures/ui/ui_result_wave.png}
+        \caption{Wave drawing}
+    \end{subfigure}
+    \caption{Prediction results with confidence gauge and Grad-CAM heat map.}
+    \label{fig:ui-results}
+\end{figure}

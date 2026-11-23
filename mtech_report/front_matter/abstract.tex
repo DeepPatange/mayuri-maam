@@ -1,0 +1,21 @@
+\thispagestyle{empty}
+
+\begin{center}
+{\Large {\bf \uppercase{Abstract}}}
+\end{center}
+
+\vspace{\baselineskip}
+\hrule
+\vspace{2\baselineskip}
+
+\justifying
+
+Parkinson's disease (PD) is a progressive neurodegenerative disorder whose motor symptoms, tremor, rigidity and bradykinesia, distort handwriting and drawing. Tracing an Archimedean spiral or a sinusoidal wave is therefore used as a low-cost bedside screening test. This dissertation develops a deep-learning system that classifies a single photographed drawing as \emph{healthy} or \emph{parkinson} and explains every decision visually.
+
+Instead of one model for all drawings, two task-specific specialists are trained, one for spirals and one for waves. Each is an ImageNet-pre-trained EfficientNetB0 backbone with a regularised binary head, trained in two phases: the head alone with the backbone frozen, then the last 30 backbone layers fine-tuned at a learning rate of $10^{-5}$ with early stopping. At inference, predictions are averaged over four flipped views and a Grad-CAM heat map shows the regions that drove the decision. The models are served by a Flask REST API behind a React user interface.
+
+On a class-balanced set of $1{,}020$ images (576 training, 144 validation, 300 held-out test), the combined system reaches $86.3\%$ accuracy, $0.867$ sensitivity, $0.860$ specificity, $0.864$ F1-score and $0.930$ ROC-AUC. The wave specialist ($90.0\%$, AUC $0.969$) outperforms the spiral specialist ($82.7\%$, AUC $0.891$). The comparative analysis shows that task specialisation increases accuracy from $80.7\%$ to $86.3\%$ while maintaining the same sensitivity and reducing false positives from 38 to 21. Additionally, four-view augmentation improves accuracy by a further $2.3$ percentage points. The work shows that an interpretable, deployable screening aid for Parkinson's disease can be built from a pen-and-paper test.
+
+\vspace{2\baselineskip}
+\noindent\textit{Keywords: Parkinson's disease, spiral and wave drawings, deep learning, EfficientNet, transfer learning, test-time augmentation, Grad-CAM, computer-aided screening.}
+\newpage

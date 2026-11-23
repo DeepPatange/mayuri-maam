@@ -3,17 +3,17 @@ import os
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(BASE_DIR)
 
-# Model
-MODEL_PATH = os.path.join(BASE_DIR, "model", "parkinsons_model.h5")
+# Per-drawing-type specialists + combined history
+SPIRAL_MODEL_PATH = os.path.join(BASE_DIR, "model", "parkinsons_spiral.h5")
+WAVE_MODEL_PATH = os.path.join(BASE_DIR, "model", "parkinsons_wave.h5")
 CLASS_INDICES_PATH = os.path.join(BASE_DIR, "model", "class_indices.json")
-TRAINING_HISTORY_PATH = os.path.join(BASE_DIR, "model", "training_history.json")
+TRAINING_HISTORY_PATH = os.path.join(BASE_DIR, "model", "training_history_per_type.json")
 IMG_SIZE = 224
 
-# Dataset paths (in order of preference)
-DATASET_PATHS = [
-    os.path.join(PROJECT_ROOT, "dataset", "combined"),  # Combined datasets
-    os.path.join(PROJECT_ROOT, "drawings"),              # Original extracted drawings
-]
+DATASET_DIR = os.path.join(PROJECT_ROOT, "augmented_hw_dataset")
+
+# Built frontend (vite build output) served by Flask in production
+FRONTEND_DIST = os.path.join(PROJECT_ROOT, "frontend", "dist")
 
 # Upload
 UPLOAD_FOLDER = os.path.join(BASE_DIR, "uploads")

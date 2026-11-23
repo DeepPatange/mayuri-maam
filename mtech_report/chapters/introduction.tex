@@ -1,0 +1,63 @@
+\chapter{Introduction}
+\label{cha:intro}
+
+\section{Background}
+\label{sec:background}
+
+Parkinson's disease (PD) is the second most common neurodegenerative disorder after Alzheimer's disease. More than ten million people live with it worldwide, and its prevalence is growing faster than that of any other neurological condition~\citep{poewe2017parkinson, dorsey2018global}.
+
+PD is caused by the gradual loss of dopamine producing neurons in a brain region called the \emph{substantia nigra}. The basal ganglia use dopamine to help produce smooth and purposeful movements. When dopamine levels decrease, motor control is affected. The four main motor signs of Parkinson's disease are known by the acronym TRAP (\Cref{fig:trap}). These include resting tremor, usually at a frequency of 4 to 6~Hz, rigidity, akinesia or bradykinesia, and postural instability~\citep{jankovic2008pd}.
+
+\begin{figure}[htbp]
+    \centering
+    \fbox{\includegraphics[width=0.60\textwidth]{figures/trap_symptoms.jpg}}
+    \caption{Cardinal motor symptoms of Parkinson's disease (TRAP: Tremor, Rigidity, Akinesia, Postural instability).}
+    \label{fig:trap}
+\end{figure}
+
+There is no cure for Parkinson's disease, but early diagnosis can greatly improve quality of life. Dopaminergic medication works best in the early stages, physiotherapy helps preserve motor function, and patients and their families can plan ahead. However, PD is often diagnosed late. Rizzo et al.~\cite{rizzo2016accuracy} reported in a review that combined results from several studies that the overall accuracy of clinical diagnosis is about $80\%$. The accuracy is even lower when the diagnosis is made by doctors without specialist training or during the early stages of the disease. In India, most neurologists work in large cities, so patients in smaller towns and rural areas often cannot access specialists in movement disorders.
+
+Handwriting is one of the most complex fine motor skills that people perform, and Parkinson's disease can affect it at an early stage. One well known sign is \emph{micrographia}, which means that handwriting gradually becomes smaller~\citep{mclennan1972micrographia}. Letanneux et al.~\cite{letanneux2014micrographia} also described this handwriting problem as \emph{PD dysgraphia}.
+
+Two drawing tasks are commonly used for screening Parkinson's disease. In the Archimedean spiral test, the patient traces a spiral that moves outwards from the centre. This test checks control of circular hand movements. Tremor can appear as repeated small waves in the spiral, while rigidity can cause uneven spaces between the turns.
+
+In the sinusoidal wave test, the patient draws a continuous horizontal wave. This test checks side to side hand movements. Tremor can appear as small irregular movements along the line, while bradykinesia can cause the height of the wave to gradually decrease.
+
+Previous studies have shown that a photograph of a completed drawing can provide enough visual information for a Convolutional Neural Network (CNN) to distinguish between healthy individuals and people with Parkinson's disease~\citep{pereira2016convolutional, gil2020spiral}. The photograph can be analysed without information about drawing time or pen pressure. It can be taken using any mobile phone, which makes this screening method simple and affordable.
+
+\section{Problem Statement}
+\label{sec:problem}
+
+Parkinson's disease is diagnosed through clinical examination, and this diagnosis depends on the availability of specialists in movement disorders. However, these specialists are often not available outside large cities. Spiral and wave drawing tests can be useful for early screening because they require only a pen, paper and a camera. However, trained professionals are still needed to interpret the drawings.
+
+An automated system can help analyse these drawings, but the systems available today have several limitations. Many use simple convolutional neural networks that are trained from the beginning using only about one hundred images. Because the training dataset is small, these systems may not work well on drawings from new patients. Some systems use one model for both spiral and wave drawings, even though the two tasks show movement problems in different visual ways. They also report one combined accuracy, which does not show how well the system performs on each drawing task separately.
+
+Many systems make a prediction from only one processing of the input image. As a result, the prediction may change when the same drawing is photographed in a different direction. Most available systems are shared only as research notebooks and model weight files. They do not include an application that a clinician can easily use, and they do not explain which parts of a drawing influenced the prediction. In addition, published results are often reported using test sets of about thirty images. This number is too small to make a reliable comparison between different methods.
+
+This dissertation work develops a drawing based screening system for Parkinson's disease that can learn from a small training dataset and works well on drawings from new patients. Separate models will be used for spiral and wave drawings because the two tasks show different movement patterns. The system will provide stable predictions and a visual explanation for each drawing. It will also be delivered as a working application that can be used by clinicians, rather than only as a research model.
+
+\section{Objectives of the Study}
+\label{sec:objectives}
+
+The dissertation pursues four objectives:
+
+\begin{enumerate}
+    \item To prepare a class-balanced, pre-split and pre-augmented dataset of $1{,}020$ spiral and wave drawings with a fixed train/validation/test partition, so that every experiment is reproducible.
+    \item To design and train two task-specific classifiers, one for spirals and one for waves, built on an ImageNet-pre-trained EfficientNetB0 backbone and a two-phase transfer-learning schedule suited to a small-data regime.
+    \item To evaluate the system on a large held-out test set using accuracy, sensitivity, specificity, F1-score, MCC and ROC-AUC, and to quantify the contribution of task specialisation and test-time augmentation against a joint model and a published baseline.
+    \item To deploy the trained system as an explainable web application with a REST API, returning a prediction, a confidence value and a Grad-CAM heat map for every drawing.
+\end{enumerate}
+
+\section{Significance of the Study}
+\label{sec:significance}
+
+The study is significant on three counts. \emph{Clinically}, it sharpens a zero-cost, pen-and-paper screening modality that neurologists already use, reaching $86.3\%$ accuracy and $0.930$ ROC-AUC on a realistic held-out set. That does not replace a specialist's assessment, but it is a credible triage aid for settings where no specialist is available, and it reports sensitivity and specificity separately so a clinician can judge the kind of error that matters to them.
+
+\emph{Methodologically}, the work is a concrete case study of \emph{task-decomposed transfer learning} in a small-data medical imaging problem. Rather than forcing one backbone to cover two visually distinct sub-tasks, each sub-task receives its own specialist; a component analysis quantifies what that decomposition is worth. The evaluation also goes beyond a single accuracy figure, reporting confidence intervals that account for the repeated augmented copies in the test set, an issue that published work on this dataset family has largely ignored.
+
+\emph{Practically}, the dissertation delivers a complete software artefact rather than trained weights alone: a documented REST API, a React interface, Grad-CAM explanations, and a fully scripted training-and-evaluation pipeline that re-creates every number and figure in this report.
+
+\section{Structure of the Report}
+\label{sec:structure}
+
+The remainder of this report is organised as follows. Chapter~\ref{cha:litreview} reviews the clinical, classical machine-learning and deep-learning literature on drawing-based PD detection, sets out the theoretical framework and identifies the research gaps. Chapter~\ref{cha:model} describes the proposed system: the dataset, the specialist architecture, the two-phase training schedule, the inference and explanation procedures, the deployed application, the evaluation metrics, the ethical considerations and the limitations of the methodology. Chapter~\ref{cha:results} reports the experimental results and discusses what they mean. Chapter~\ref{cha:conclusion} summarises the study, states its contributions and practical implications, and closes with final remarks. The references follow.
