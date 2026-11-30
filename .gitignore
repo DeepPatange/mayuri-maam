@@ -8,8 +8,12 @@ dist
 *.zip
 drawings/
 __pycache__/
-*.h5
 *.keras
+# trained specialists are committed on purpose so the app runs from a clone;
+# ignore any other .h5 checkpoints
+*.h5
+!backend/model/parkinsons_spiral.h5
+!backend/model/parkinsons_wave.h5
 
 # Dataset (211 MB) - lives on Kaggle as a private dataset, see mtech_report section 3.2.1
 augmented_hw_dataset/
